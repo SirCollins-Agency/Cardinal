@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
@@ -164,6 +165,7 @@ class WebUiActivity : ComponentActivity() {
     private var notificationPermissionInFlight = false
     private var voicePending = false
     private var trainedModelImportPending = false
+    private var pendingImportModelId: String? = null
     private lateinit var workspaceFileActions: WorkspaceFileActionController
     @Volatile private var trustedWorkspacePage = false
     private val workspaceFileResults = ArrayDeque<JSONObject>()
@@ -699,39 +701,82 @@ class WebUiActivity : ComponentActivity() {
         }
     }
 
+    private fun importModelIdFor(root: File, requested: String?, uri: Uri): String {
+        if (!requested.isNullOrBlank()) return requested
+        val display = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment ?: "imported"
+        var base = display.substringBeforeLast('.').substringBeforeLast('/').lowercase()
+            .replace(Regex("[^a-z0-9.-]+"), "-").replace(Regex("\\.{2,}"), "-")
+            .trim('-', '.')
+        if (base.isEmpty() || !base[0].isLetterOrDigit()) base = "model-$base".trim('-')
+        base = base.take(96).trimEnd('-', '.')
+        if (base.isEmpty()) base = "imported-${System.currentTimeMillis()}"
+        var candidate = base
+        var suffix = 2
+        while (File(root, candidate).exists() || !LocalModelArtifactInstaller.validModelId(candidate)) {
+            val tail = "-$suffix"
+            candidate = base.take(96 - tail.length).trimEnd('-', '.') + tail
+            suffix += 1
+        }
+        return candidate
+    }
+
     private val trainedModelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
             trainedModelImportPending = false
+            pendingImportModelId = null
             notifyModelImport(JSONObject().put("ok", false).put("cancelled", true).put("error", "已取消导入"))
         } else activityScope.launch {
             notifyModelImport(JSONObject().put("ok", false).put("cancelled", true).put("error", "正在导入并校验模型文件…"))
+            val requested = pendingImportModelId
+            var importedId: String? = null
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
-                    val spec = TrainedLocalModel.spec ?: error("此版本没有训练模型安装记录")
                     val files = filesDir.canonicalFile
                     val root = File(files, "agent-data/local-models")
                     require(root.canonicalFile == root && (root.isDirectory || root.mkdirs())) { "本地模型目录不可用" }
-                    contentResolver.openInputStream(uri)?.use { LocalModelArtifactInstaller.install(root, spec, it) }
-                        ?: error("无法读取模型文件")
+                    val modelId = importModelIdFor(root, requested, uri)
+                    importedId = modelId
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        if (modelId == TrainedLocalModel.spec?.id) {
+                            val spec = TrainedLocalModel.spec ?: error("此版本没有训练模型安装记录")
+                            LocalModelArtifactInstaller.install(root, spec, input)
+                        } else {
+                            LocalModelArtifactInstaller.importModel(root, modelId, input)
+                        }
+                    } ?: error("无法读取模型文件")
+                    modelId
                 }
             }
             trainedModelImportPending = false
+            pendingImportModelId = null
             notifyModelImport(outcome.fold(
-                onSuccess = { JSONObject().put("ok", true).put("model_id", TrainedLocalModel.ID) },
-                onFailure = { JSONObject().put("ok", false).put("error", it.message ?: "模型导入失败") },
+                onSuccess = { JSONObject().put("ok", true).put("model_id", it) },
+                onFailure = { JSONObject().put("ok", false)
+                    .put("model_id", importedId ?: JSONObject.NULL)
+                    .put("error", it.message ?: "模型导入失败") },
             ))
         }
     }
 
     private fun requestModelImport(modelId: String) {
-        if (modelId != TrainedLocalModel.spec?.id || trainedModelImportPending) {
+        if (trainedModelImportPending) {
             notifyModelImport(JSONObject().put("ok", false).put("error", "请等待当前导入完成"))
             return
         }
+        if (modelId.isNotEmpty() && !LocalModelArtifactInstaller.validModelId(modelId)) {
+            notifyModelImport(JSONObject().put("ok", false).put("error", "无效的模型名称"))
+            return
+        }
+        pendingImportModelId = modelId.takeIf { it.isNotBlank() }
         trainedModelImportPending = true
         try { trainedModelPicker.launch(arrayOf("application/octet-stream", "*/*")) }
         catch (_: Exception) {
             trainedModelImportPending = false
+            pendingImportModelId = null
             notifyModelImport(JSONObject().put("ok", false).put("error", "无法打开系统文件选择器"))
         }
     }

@@ -2,10 +2,34 @@ name: Android
 
 on:
   pull_request:
-    paths: ["for Android/**", "src/**", "pyproject.toml", "uv.lock", ".github/workflows/android.yml"]
+    paths:
+      - "for Android/**"
+      - "src/**"
+      - "cardinal-core-rust/**"
+      - "docs/**"
+      - "schemas/**"
+      - "Cardinal Brand Kit/**"
+      - "NOTICE"
+      - "README*"
+      - "CHANGELOG.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/android.yml"
   push:
     branches: [main]
-    paths: ["for Android/**", "src/**", "pyproject.toml", "uv.lock", ".github/workflows/android.yml"]
+    paths:
+      - "for Android/**"
+      - "src/**"
+      - "cardinal-core-rust/**"
+      - "docs/**"
+      - "schemas/**"
+      - "Cardinal Brand Kit/**"
+      - "NOTICE"
+      - "README*"
+      - "CHANGELOG.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
     inputs:
       signed_release:
@@ -41,6 +65,16 @@ jobs:
           node --check "$RUNNER_TEMP/app.js"
       - name: Official skill pack is valid
         run: python "for Android/publish_skills.py" build
+      - name: Cardinal Python tests (memory, fabric, graph, GGUF import)
+        run: python -W error::ResourceWarning -m unittest discover -s "for Android/tests" -p "test_cardinal_*.py" -v
+
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Run Rust core golden-vector tests
+        run: cargo test --manifest-path cardinal-core-rust/Cargo.toml --verbose
 
   android:
     needs: checks
@@ -64,6 +98,8 @@ jobs:
           # The action's default list includes the long-removed "tools" package, which current
           # command-line tools reject; the pinned components are installed in the next step.
           packages: platform-tools
+      - name: Install Rust Android targets
+        run: rustup target add aarch64-linux-android x86_64-linux-android
       - name: Install pinned Android SDK components
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
       - name: Install the pinned Python build environment
@@ -76,6 +112,16 @@ jobs:
       - name: Build debug APK (includes JNI)
         working-directory: for Android/kotlin_app
         run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Verify Rust core is packaged for both ABIs
+        working-directory: for Android/kotlin_app
+        run: |
+          APK="$(find build/outputs/apk/debug -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libcardinal_core.so'
+          unzip -l "$APK" | grep -q 'lib/x86_64/libcardinal_core.so'
+      - name: Run Kotlin JVM unit tests
+        working-directory: for Android/kotlin_app
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
       - name: Build optional signed release
         if: github.event_name == 'workflow_dispatch' && inputs.signed_release
         env:
@@ -109,3 +155,67 @@ jobs:
             for Android/kotlin_app/src/main/assets/toolchain/NOTICE.txt
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    needs: [checks, rust, android]
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: "build-tools;35.0.0"
+      - name: Download signed APK build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name android-build --dir dist
+      - name: Verify signature and publish Cardinal-android.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="$(find dist -type f -path '*release*' -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "Signed release APK is missing from the android-build artifact" >&2
+            exit 1
+          fi
+          cp "$APK" Cardinal-android.apk
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$(command -v apksigner || true)"
+          if [ -z "$APKSIGNER" ] && [ -n "$SDK" ] && [ -x "$SDK/build-tools/35.0.0/apksigner" ]; then
+            APKSIGNER="$SDK/build-tools/35.0.0/apksigner"
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner was not found; refusing to publish an unverified release" >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs Cardinal-android.apk
+          SHA256="$(sha256sum Cardinal-android.apk | awk '{print $1}')"
+          SIZE="$(stat -c%s Cardinal-android.apk)"
+          TAG="v1.0.0"
+          NOTES="$(cat <<EOF
+          Cardinal 1.0.0 (universal adaptive agent for Android)
+
+          - Package: com.origin.cardinal
+          - APK: Cardinal-android.apk
+          - SHA-256: $SHA256
+          - Size: $SIZE bytes
+          - Supported ABIs: arm64-v8a, x86_64
+          - Minimum Android: 8.0 (API 26)
+
+          Built from commit $GITHUB_SHA by GitHub Actions and verified with apksigner.
+          On-device benchmarks are not claimed here; see docs/BENCHMARKS.md for the measurement policy.
+          EOF
+          )"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Cardinal 1.0.0" --notes "$NOTES"
+            gh release upload "$TAG" Cardinal-android.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" Cardinal-android.apk --repo "$GITHUB_REPOSITORY" \
+              --title "Cardinal 1.0.0" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi

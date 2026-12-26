@@ -1,0 +1,15 @@
+[package]
+name = "cardinal-core"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Dependency-free core primitives for Cardinal: canonical CBOR (RFC 8949), SHA-256, trust envelopes, audit chain, graph payloads and routing policy."
+repository = "https://github.com/SirCollins-Agency/Cardinal"
+publish = false
+
+[lib]
+name = "cardinal_core"
+path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]

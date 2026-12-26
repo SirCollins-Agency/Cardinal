@@ -53,14 +53,14 @@ object LocalModelMemory {
         contextTokens: Int,
         @Suppress("UNUSED_PARAMETER") loadedModelId: String?,
         installedSha256: String?,
+        @Suppress("UNUSED_PARAMETER") installedMaximumTokens: Int = 0,
     ): Estimate {
-        val maximum = when {
-            modelId.startsWith("qwen3.5-") -> 262144
-            modelId == LocalModelContext.GEMMA_E2B -> 131072
-            else -> 32768
+        require(contextTokens in 512..LocalModelContext.MAX_MODEL_CONTEXT_TOKENS) {
+            "Context is outside the model limits"
         }
-        require(contextTokens in 512..maximum) { "Context is outside the model limits" }
-        require(modelBytes in 16L..(3L * 1024 * MIB)) { "Weights exceed the phone file limits" }
+        require(modelBytes in 16L..LocalModelArtifactInstaller.MAX_MODEL_BYTES) {
+            "Weights exceed the phone file limits"
+        }
         val padded = (((contextTokens.toLong() + 255) / 256) * 256).toInt()
         val gemma = gemmaWeights[modelId]
         if (gemma != null) {

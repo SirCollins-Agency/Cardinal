@@ -14,9 +14,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
 </p>
 
-Cardinal 把一台 Android 8.0+ 手机（4 GB 内存级别起）变成私有、本地优先的智能体工作区。它用真实工具规划并执行多步骤任务——文件、PDF、网页、可选 Linux 工具链和 Android 系统操作；开启无障碍服务后，还能按你的要求操作其他应用。模型是可替换的卡匣：你选择的云端 API、局域网里的 Ollama / LocalAI，或通过 llama.cpp 在手机上离线运行的 GGUF 模型。全部打包在一个 APK 中，不需要 Termux 或 root。
+Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手机变成私有、本地优先的智能体工作区。它用真实工具规划并执行多步骤任务——文件、PDF、网页、可选 Linux 工具链和 Android 系统操作；开启无障碍服务后，还能按你的要求操作其他应用。模型是可替换的卡匣：你选择的云端 API、局域网里的 Ollama / LocalAI，或通过 llama.cpp 在手机上离线运行的 GGUF 模型。全部打包在一个 APK 中，不需要 Termux 或 root。
 
-**Cardinal 1.0.0** 是本仓库发布的第一个 Cardinal 品牌版本（`com.origin.cardinal`，已签名）。它建立在成熟的开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）之上，使用新的应用 ID 与签名身份重新发布，并加入 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、Rust 核心库和以证据为先的基准工具。详见 [docs/](docs/README.md)。
+**Cardinal 1.0.0** 是本仓库发布的第一个 Cardinal 品牌版本（`com.origin.cardinal`，已签名）。它建立在成熟的开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）之上，使用新的应用 ID 与签名身份重新发布，并加入 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。详见 [docs/](docs/README.md)。
 
 ## 下载 APK
 
@@ -26,7 +26,7 @@ Cardinal 把一台 Android 8.0+ 手机（4 GB 内存级别起）变成私有、�
 
 点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 1.0.0 使用独立包名（`com.origin.cardinal`）和全新签名密钥，可与上游 Agent Workspace 共存，不会覆盖升级上游版本。
 
-- **系统要求：** Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`，推荐）或 `x86_64`，4 GB 及以上内存级别；纯 32 位系统无法安装。
+- **系统要求：** Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`，推荐）或 `x86_64`，3.5–4 GB 及以上内存级别（推荐 4 GB；3.5–4 GB 手机以 0.8B Q4 模型为主）；纯 32 位系统无法安装。
 - **界面：** 由系统 Android System WebView（Chromium 80+）渲染；WebView 缺失或过旧时会说明原因并引导更新。
 - **体积：** 单个基础 APK，不捆绑多 GB 权重；本地 GGUF 模型、离线语音模型和可选 Linux 工具链在应用内按需校验下载。
 - **更新：** 应用内更新器在启动时及约每 12 小时检查本仓库 Releases，校验 SHA-256、版本号和签名身份后才提示安装。
@@ -39,7 +39,8 @@ Cardinal 把一台 Android 8.0+ 手机（4 GB 内存级别起）变成私有、�
 - **Intelligence Fabric v1：** 模型无关能力注册表、可解释约束路由（隐私/网络/角色/内存）、本地 SQLite 事件溯源上下文图、规范化 CBOR 记录与 `.cardinal-thread` 导出、哈希链审计、`/mobile/fabric/*` 网关接口以及 OpenAI 兼容回环转换层。
 - **规范化 CBOR（RFC 8949 确定性编码）：** 内部信任信封、图事件、审计记录和导出包使用 CBOR；JSON 保留在模型、MCP 和界面边缘。
 - **务实的图工程：** SQLite 作为事件日志与真相源，类型化节点/边作为可重建投影；可查询、可遗忘、可导出；不引入重型图数据库，不设隐藏记忆。详见 [docs/GRAPH.md](docs/GRAPH.md)。
-- **Rust 共享核心**（`cardinal-core-rust/`）：零外部依赖实现规范化 CBOR、CDDL 子集校验、信任信封/审计哈希、图校验与路由策略，并与 Python 共享测试向量。
+- **Rust 共享核心**（`cardinal-core-rust/`）：零外部依赖实现规范化 CBOR、信任信封/审计哈希、图校验与路由策略，并与 Python 共享测试向量。CI 为 `arm64-v8a` 与 `x86_64` 交叉编译并链接进 `libcardinal_core.so`；Android 运行时在引擎启动时加载该库（`com.origin.cardinal.core.CardinalCore`），实际调用它校验 `.cardinal-thread` 与规范化 CBOR（仅宿主 Python 测试使用纯 Python 回退）。
+- **任意 GGUF，不被内存提示挡住：** 下载或导入的任意 GGUF 通过 llama.cpp 元数据与聊天模板接口校验，不再限制在固定模型家族白名单内。开始对话不会因预检“内存不足”失败：自动上下文规划只给出建议值，原生桥先尝试分配，GPU 或上下文失败时自动退回 CPU 或把上下文减半重试直到 512 token。面向 Android 8+、3.5–4 GB 及以上内存级别手机设计。
 - **证据基准：** 可复现基准协议与机器可读报告（`for Android/cardinal_bench.py`），明确区分 `simulated` 与 `on-device` 证据。
 - **发布工程：** 签名 APK 构建、签名校验、SHA-256 发布，以及供应用内更新器和 README 按钮使用的稳定资产 `Cardinal-android.apk`。
 
@@ -245,6 +246,7 @@ Cardinal 把一台 Android 8.0+ 手机（4 GB 内存级别起）变成私有、�
 | 界面 | 原生 HTML / CSS / JavaScript（无框架），液态玻璃用 SVG 滤镜实现折射 |
 | Agent 引擎 | 通过 Chaquopy 内嵌的 Python 3.12，在独立进程中运行共享的 `agent_workspace` 核心 |
 | 本地推理 | 固定版本的 llama.cpp，经 JNI 调用；默认用 CPU，ARMv8.2 点积加速版按芯片自动选用；Adreno 7 系及更新的 GPU 可用 OpenCL 加速（测试中） |
+| Cardinal 核心 | Rust `cardinal-core-rust` 按 ABI 交叉编译并链接进 `libcardinal_core.so`，由 Kotlin 运行时加载，供内嵌 Python 图/Fabric 调用 |
 | 操作手机 | 无障碍服务；屏幕文字识别用 ML Kit（离线） |
 | 存储 | 应用私有目录中的 SQLite 事件库；凭据由 Android Keystore 加密 |
 | 可选工具 | PRoot 启动器 + 固定版本的 Alpine 3.22 工具链 |
@@ -282,6 +284,8 @@ Cardinal/
 │   ├── training/            本地模型微调源码与冻结的合成数据集（不含权重）
 │   └── docs/                设计、计划与审查文档
 ├── src/agent_workspace/     共享的 Agent 引擎（执行器、工具、模型接入、存储）
+├── cardinal-core-rust/      无外部依赖 Rust 核心，交叉编译并链接进 libcardinal_core.so
+├── docs/                    Cardinal 架构、Fabric、CBOR、图、ADR、模式与发布文档
 └── docs/screenshots/        本说明使用的截图
 ```
 

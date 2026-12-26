@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import cardinal_cbor as cbor
+import cardinal_native
 
 FABRIC_VERSION = "cardinal-fabric/1"
 PRODUCT_VERSION = "1.0.0"
@@ -824,6 +825,7 @@ def fabric_status(config: Mapping[str, Any] | None = None, *, manager: Any = Non
         },
         "candidates": registry["candidates"],
         "storage": "canonical-cbor (RFC 8949 deterministic) + sqlite event log",
+        "native_core": cardinal_native.status(),
     }
     if graph is not None:
         output["graph"] = graph.stats()

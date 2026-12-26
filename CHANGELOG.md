@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0 — 2026-12-26
+
+First Cardinal release (`com.origin.cardinal`, versionCode 10000), built on the
+Agent Workspace for Android 2.9.0 runtime (Apache-2.0) with a new package ID, brand
+identity and signing key. Fresh install; it does not upgrade upstream builds.
+
+### English
+
+- **Brand and identity:** Cardinal symbol, wordmark, lockups (`UNIVERSAL • AGENTIC • TRUSTWORTHY`) and adaptive launcher icons; package/namespace `com.origin.cardinal`, app label Cardinal, and repository/updater targets updated to `SirCollins-Agency/Cardinal`.
+- **Intelligence Fabric v1:** canonical deterministic CBOR (RFC 8949) envelopes and records; SQLite event-sourced graph with typed projections, hash-chained audit, TTL, content-addressed blobs, secret-redacting `.cardinal-thread` export/import; explainable constraint-aware routing registry/config store; OpenAI-compatible loopback translation and `/mobile/fabric/*` gateway routes.
+- **Rust core loaded at runtime:** dependency-free `cardinal-core-rust` crate (canonical CBOR, SHA-256, envelopes/audit chain, graph/thread verification, routing policy) is cross-compiled for `arm64-v8a` and `x86_64` by CMake, linked into `libcardinal_core.so`, loaded by `CardinalCore` at engine start, and invoked from Python for `.cardinal-thread` and canonical-CBOR verification. Cross-language golden vectors keep Rust and Python aligned.
+- **Any GGUF without memory dead-ends:** removed fixed model-family allowlists and parameter/context caps for imports; validate private storage, GGUF magic, safe IDs, bounded 16 B–16 GiB file size and SHA-256; inspect metadata/chat template through llama.cpp (ChatML fallback); generic JSON tool calls and prompt rendering. Starting a conversation no longer fails with preflight memory errors: automatic context planning is advisory, the native bridge retries GPU→CPU, halves context down to 512 tokens on allocation failures, and reports the adopted context. Supports Android 8.0+ (API 26+) on 3.5–4 GB+ RAM phones (4 GB recommended; 0.8B Q4 intended for 3.5–4 GB).
+- **Benchmarks and release:** host benchmark harness with explicit not-measured device matrix; CI runs Python/Rust/Kotlin tests, packages and verifies both ABI libraries, and publishes signed `Cardinal-android.apk` with SHA-256.
+- **Docs:** architecture, Intelligence Fabric, graph, CBOR, model policy, benchmarks, release verification, candidate manifest and ADRs (including TypeScript and WASM Component Model decisions).
+
+### 中文
+
+- **品牌与身份：** 新的包名/命名空间 `com.origin.cardinal`、应用名 Cardinal，以及适配启动图标与品牌规范；更新器与仓库链接指向 `SirCollins-Agency/Cardinal`。
+- **Intelligence Fabric v1：** 规范化确定性 CBOR（RFC 8949）、SQLite 事件溯源图（类型化投影、哈希链审计、TTL、内容寻址 Blob、脱敏 `.cardinal-thread` 导出/导入）、可解释路由与 OpenAI 兼容回环转换。
+- **运行时加载 Rust 核心：** `cardinal-core-rust` 交叉编译为 `arm64-v8a` 与 `x86_64`，链接进 `libcardinal_core.so`，在引擎启动时加载并实际用于线程包/规范化 CBOR 校验。
+- **任意 GGUF 与内存恢复：** 支持安全校验后的任意导入/下载 GGUF；开始对话不再被预检内存错误阻断，原生桥按需回退 CPU 并逐级缩小上下文至 512 token。支持 Android 8.0+（API 26+）与 3.5–4 GB+ 内存级别（推荐 4 GB）。
+
+---
+
 ## 2.9.0 — 2026-11-21
 
 2.9.0 集中修复一次全面代码审查发现的问题：手机操作的防护、隐私、权限、备份恢复和稳定性；回复改为边写边显示。升级后不能装回旧版，有几项需要重新确认，见「升级前请看」。Agent Workspace 2.9.0 fixes the problems a full code review found in the phone-control guards, privacy, permissions, backup and restore, and stability, and replies now appear as they are written. After the update the app cannot go back to an older version, and a few things are asked again; see "Before you update".

@@ -1139,8 +1139,8 @@
       </div>
       <div id="settingsLocalModels" class="settings-page" hidden>
         <p id="localModelsStatus" class="page-status" role="status"></p>
-        <p class="setting-hint">推荐先下载 Qwen3.5 0.8B Q4。本机推理支持文字与工具调用；Qwen3.5 图片理解需配套视觉组件。模型按需下载，校验完成后才能使用。</p>
-        <div class="page-toolbar"><button id="btnProbeLocalModel" class="button-secondary" type="button"><span data-icon="activity"></span>检查本地引擎</button><button id="btnUnloadLocalModel" class="button-secondary" type="button">释放模型内存</button><button id="btnRestoreCloudModel" class="button-secondary" type="button">恢复原模型配置</button></div><p id="localModelControlStatus" class="page-status" role="status"></p><div id="localModelList" class="management-list"></div>
+        <p class="setting-hint">可下载推荐模型，也可导入任意 GGUF 文件（保存在应用私有目录并校验 SHA-256）。本机推理支持文字与工具调用；Qwen3.5 图片理解需配套视觉组件。模型按需下载，校验完成后才能使用。</p>
+        <div class="page-toolbar"><button id="btnImportGguf" class="button-secondary" type="button"><span data-icon="folder-open"></span>导入 GGUF 模型</button><button id="btnProbeLocalModel" class="button-secondary" type="button"><span data-icon="activity"></span>检查本地引擎</button><button id="btnUnloadLocalModel" class="button-secondary" type="button">释放模型内存</button><button id="btnRestoreCloudModel" class="button-secondary" type="button">恢复原模型配置</button></div><p id="localModelControlStatus" class="page-status" role="status"></p><div id="localModelList" class="management-list"></div>
         <details id="localAdvanced" class="management-section"><summary>高级设置</summary>
           <dl id="localModelSummary" class="usage-summary"></dl>
           <label for="localDeviceModelSelector">本机性能设置模型</label><select id="localDeviceModelSelector" aria-label="本机性能设置模型" disabled></select>

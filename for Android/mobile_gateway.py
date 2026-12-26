@@ -516,6 +516,12 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/mobile/workspaces":
             self._reply(200, self._api.list_workspaces())
             return
+        if path == "/v1/models":
+            if self._api.management is None:
+                self._reply(503, {"error": {"message": "fabric is unavailable", "type": "cardinal_unavailable"}})
+                return
+            self._reply(200, self._api.management.fabric_openai_models())
+            return
         if path.rstrip("/") == "/mobile/attachments":
             try:
                 document, _ = attachment_receipt(
@@ -989,6 +995,24 @@ class _Handler(BaseHTTPRequestHandler):
         if parts == ["mobile", "replays", "upload"]:
             self._upload_replay()
             return
+        if path == "/v1/chat/completions":
+            payload = self._read_json(_MAX_BODY_BYTES)
+            if payload is None:
+                return
+            if self._api.management is None:
+                self._reply(503, {"error": {"message": "fabric is unavailable",
+                                             "type": "cardinal_unavailable"}})
+                return
+            try:
+                status, body = self._api._run_coro(
+                    self._api.management.fabric_openai_chat(payload), 150.0
+                )
+            except (TimeoutError, concurrent.futures.TimeoutError):
+                self._reply(504, {"error": {"message": "model lane timed out",
+                                             "type": "cardinal_upstream_timeout"}})
+                return
+            self._reply(status, body)
+            return
         payload = self._read_json(
             _MAX_ATTACHMENT_JSON_BYTES if parts == ["mobile", "attachments"] else _MAX_BODY_BYTES
         )
@@ -1025,6 +1049,9 @@ class _Handler(BaseHTTPRequestHandler):
                 # A provider trusted is sent to without asking.
                 "/mobile/approvals/trust-provider",
                 "/mobile/approvals/distrust-provider",
+                # Fabric network/privacy configuration and provider credentials.
+                "/mobile/fabric/config",
+                "/mobile/fabric/providers",
             )
         ) and path != "/mobile/triggers/fire" and not self._authorized("approval"):
         # (Firing only starts triggers the user set up with approval; the app reports phone events
@@ -1050,9 +1077,10 @@ class _Handler(BaseHTTPRequestHandler):
                 self._reply(500, {"error": "could not read the workspace file"})
             return
         if self._api.management is not None:
+            timeout = 150.0 if path in {"/mobile/fabric/openai/chat", "/mobile/fabric/graph/export", "/mobile/fabric/graph/import"} else _MOBILE_OPERATION_TIMEOUT_SECONDS
             managed = self._api._run_coro(
                 self._api.management.dispatch("POST", path, payload),
-                _MOBILE_OPERATION_TIMEOUT_SECONDS,
+                timeout,
             )
             if managed is not None:
                 self._reply(*managed)

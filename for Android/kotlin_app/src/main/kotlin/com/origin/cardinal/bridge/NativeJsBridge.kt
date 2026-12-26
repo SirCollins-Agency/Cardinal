@@ -535,16 +535,16 @@ class NativeJsBridge(
 
     @JavascriptInterface
     fun selectLocalModel(modelId: String): String {
-        if (modelId !in MobileProviderSettings.embeddedQwenModels) {
-            return JSONObject().put("ok", false).put("error", "未知本机模型").toString()
+        if (modelId !in MobileProviderSettings.localModelIds(context)) {
+            return JSONObject().put("ok", false).put("error", "未知或未安装的本机 GGUF 模型").toString()
         }
         return changeProvider(true) { MobileProviderSettings.selectLocalModel(context, modelId) }
     }
 
     @JavascriptInterface
     fun importLocalModel(modelId: String): String {
-        if (TrainedLocalModel.spec?.id != modelId) {
-            return JSONObject().put("ok", false).put("error", "此训练模型未包含在当前版本中").toString()
+        if (modelId.isNotEmpty() && !com.origin.cardinal.localmodels.LocalModelArtifactInstaller.validModelId(modelId)) {
+            return JSONObject().put("ok", false).put("error", "无效的本机模型名称").toString()
         }
         Handler(Looper.getMainLooper()).post { importLocalModelAction(modelId) }
         return JSONObject().put("ok", true).toString()

@@ -495,8 +495,10 @@ def install_local_context_profile() -> None:
         provider = _embedded(runner)
         if provider is not None:
             # This hook is inside the durable runner lifecycle, before prompt
-            # bounding or summary. A failed retry must preserve old history.
-            provider.ensure_context_plan_ready(options["model"], retry=False)
+            # bounding or summary. Retry a deferred plan so memory that became
+            # available after startup unblocks the first message; automatic
+            # context planning itself no longer defers on a tight estimate.
+            provider.ensure_context_plan_ready(options["model"], retry=True)
         prepared = original_prepare(runner, **options)
         if provider is None:
             return prepared

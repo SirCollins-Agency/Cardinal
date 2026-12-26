@@ -12,6 +12,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.origin.cardinal.WebUiActivity
 import com.origin.cardinal.automation.AndroidSystemBridge
+import com.origin.cardinal.core.CardinalCore
 import com.origin.cardinal.capabilities.AndroidTextToSpeech
 import com.origin.cardinal.documents.AndroidDocumentBridge
 import com.origin.cardinal.localmodels.LocalModelBridge
@@ -95,6 +96,11 @@ class TermuxDaemonService : Service() {
         AndroidDocumentBridge.initialize(this)
         AndroidToolchainBridge.initialize(this)
         LocalModelBridge.initialize(this)
+        val cardinalCoreStatus = CardinalCore.statusJson()
+        EngineStartupLog.append(this, "cardinal-core runtime: $cardinalCoreStatus")
+        check(CardinalCore.isLoaded()) {
+            "cardinal-core native runtime library is unavailable: ${CardinalCore.loadError()}"
+        }
         com.origin.cardinal.browser.AgentBrowser.initialize(this)
         BackgroundRunGuide.startPauseMonitor(this)
         // Automatic triggers: charging started, Wi-Fi joined (app openings come from the accessibility service).

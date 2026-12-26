@@ -40,6 +40,8 @@ from agent_workspace.core.models import (
 from agent_workspace.providers.base import ProviderError
 
 EMBEDDED_BASE_URL = "http://127.0.0.1:8080/embedded-qwen/v1"
+MODEL_ID = re.compile(r"[a-z0-9][a-z0-9.-]{0,95}")
+MAX_CONTEXT_TOKENS = 1_048_576
 SUPPORTED_MODELS = frozenset(
     {
         "qwen3-0.6b-q4-k-m",
@@ -56,16 +58,57 @@ SUPPORTED_MODELS = frozenset(
 )
 
 
+def valid_model_id(model: Any) -> bool:
+    return isinstance(model, str) and MODEL_ID.fullmatch(model) is not None and ".." not in model
+
+
+# Only the exact pinned catalog identities get the legacy family-specific templates and
+# parsers. A user-imported GGUF whose filename merely starts with "qwen3.5-" or "gemma-4-"
+# must be rendered with its own GGUF chat template instead of being forced into a family.
+_KNOWN_QWEN3 = frozenset(
+    {"qwen3-0.6b-q4-k-m", "qwen3-0.6b-q8-0", "qwen3-1.7b-q4-k-m", "qwen3-1.7b-q8-0"}
+)
+_KNOWN_QWEN35 = frozenset(
+    {
+        "qwen3.5-0.8b-q4-k-m",
+        "qwen3.5-0.8b-q8-0",
+        "qwen3.5-2b-q4-k-m",
+        "qwen3.5-2b-q8-0",
+    }
+) | {item["model_id"] for item in LOCAL_MODEL_CATALOG}
+_KNOWN_GEMMA4 = frozenset({"gemma-4-e2b-q4-0"})
+
+
+def _is_qwen35(model: str) -> bool:
+    return model in _KNOWN_QWEN35
+
+
+def _is_qwen3(model: str) -> bool:
+    return model in _KNOWN_QWEN3
+
+
 def _gemma(model: str) -> bool:
     """Gemma 4 (Google): its own turn markers and tool-call notation (see _build_gemma4_prompt)."""
-    return model.startswith("gemma-4-")
+    return model in _KNOWN_GEMMA4
 
 
 def family_context_limit(model: str) -> int:
-    """The longest context each family was trained for."""
-    if model.startswith("qwen3.5-"):
-        return 262144
-    return 131072 if _gemma(model) else 32768
+    """Upper bound before native GGUF metadata/context planning supplies the real model limit.
+
+    Every model, catalog or user-imported, is bounded by its installed GGUF metadata in the
+    Android bridge; keeping a hard family table here rejected arbitrary GGUFs and named imports.
+    """
+    return MAX_CONTEXT_TOKENS
+
+
+def _known_family(model: str) -> str:
+    if _is_qwen35(model):
+        return "qwen35"
+    if _gemma(model):
+        return "gemma4"
+    if _is_qwen3(model):
+        return "qwen3"
+    return "generic"
 _MAX_PROMPT_BYTES = 4 * 1024 * 1024
 # Counting must admit large histories before the runner compacts them. This
 # transport guard is independent of the model context and generation guards.
@@ -370,13 +413,103 @@ def _turn_content(value: str) -> str:
     return _QWEN_TAGS.sub("‹", _chat_content(value))
 
 
-def build_qwen_prompt(request: ProviderRequest, *, enforce_size_limit: bool = True) -> str:
-    """Render Qwen3's tool format, grouped tool responses, and no-thinking suffix."""
+def _generic_tool_system(request: ProviderRequest) -> str:
+    if not request.tools:
+        return ""
+    lines = [
+        "# Tools\n\nYou may call one or more functions to answer the user's request.\n",
+        "Available functions (JSON schemas):\n",
+    ]
+    for tool in request.tools:
+        lines.append(_json(_local_tool(tool)) + "\n")
+    lines.append(
+        "\nTo call a function, output a JSON object inside XML tags exactly like:\n"
+        "<tool_call>\n{\"name\": <function-name>, \"arguments\": <arguments-json-object>}\n"
+        "</tool_call>\n"
+        "If no function is needed, answer directly in plain text.\n"
+    )
+    return "".join(lines)
+
+
+def _generic_messages(request: ProviderRequest) -> list[dict[str, str]]:
+    system_parts = [
+        _chat_content(message.provider_content()).strip()
+        for message in request.messages
+        if message.role is Role.SYSTEM
+    ]
+    tool_system = _generic_tool_system(request)
+    if tool_system:
+        system_parts.append(tool_system)
+    messages: list[dict[str, str]] = []
+    if system_parts:
+        messages.append({"role": "system", "content": "\n\n".join(p for p in system_parts if p)})
+    for message in request.messages:
+        if message.role is Role.SYSTEM:
+            continue
+        content = (
+            _chat_content(message.provider_content())
+            if message.role is Role.ASSISTANT
+            else _turn_content(message.provider_content())
+        ).strip()
+        if message.role is Role.ASSISTANT:
+            for call in message.tool_calls:
+                content += (
+                    "\n<tool_call>\n"
+                    + _json({"name": call.name, "arguments": call.arguments})
+                    + "\n</tool_call>"
+                )
+            if not content:
+                continue
+            messages.append({"role": "assistant", "content": content})
+        elif message.role is Role.TOOL:
+            messages.append({"role": "user", "content": "<tool_response>\n" + content + "\n</tool_response>"})
+        else:
+            messages.append({"role": "user", "content": content})
+    return messages
+
+
+def _build_generic_prompt(
+    request: ProviderRequest,
+    *,
+    enforce_size_limit: bool = True,
+    renderer: Callable[[list[dict[str, str]]], str | None] | None = None,
+) -> str:
+    """Render an arbitrary GGUF: its own llama.cpp template when available, else ChatML."""
+    if not any(message.role is Role.USER for message in request.messages):
+        raise _error("Local model requires a user query")
+    messages = _generic_messages(request)
+    prompt = None
+    if renderer is not None:
+        try:
+            candidate = renderer(messages)
+            if isinstance(candidate, str) and candidate:
+                prompt = candidate
+        except Exception:
+            prompt = None
+    if not prompt:
+        # Portable ChatML fallback for GGUFs without a template llama.cpp can apply.
+        parts: list[str] = []
+        for message in messages:
+            parts.append(f"<|im_start|>{message['role']}\n{message['content']}<|im_end|>\n")
+        parts.append("<|im_start|>assistant\n")
+        prompt = "".join(parts)
+    if enforce_size_limit and len(prompt.encode("utf-8")) > _MAX_PROMPT_BYTES:
+        raise _error("Local model prompt is too long for the phone", context_exceeded=True)
+    return prompt
+
+
+def build_qwen_prompt(
+    request: ProviderRequest,
+    *,
+    enforce_size_limit: bool = True,
+    renderer: Callable[[list[dict[str, str]]], str | None] | None = None,
+) -> str:
+    """Render known Qwen/Gemma templates or a generic GGUF chat template."""
     if not request.messages:
         raise _error("Local Qwen requires at least one chat message")
     images = [image for message in request.messages for image in message.images]
     if images:
-        if not request.model.startswith("qwen3.5-"):
+        if not _is_qwen35(request.model):
             raise _error("Choose Qwen3.5 with its installed vision projection to read images")
         if any(
             message.images and message.role not in {Role.USER, Role.TOOL}
@@ -391,10 +524,12 @@ def build_qwen_prompt(request: ProviderRequest, *, enforce_size_limit: bool = Tr
                 "Local Qwen accepts at most four images totaling 20 MiB across this request, "
                 "including history and tool screenshots; start a new session for more images"
             )
-    if request.model.startswith("qwen3.5-"):
+    if _is_qwen35(request.model):
         return _build_qwen35_prompt(request, enforce_size_limit=enforce_size_limit)
     if _gemma(request.model):
         return _build_gemma4_prompt(request, enforce_size_limit=enforce_size_limit)
+    if not _is_qwen3(request.model) and not _is_qwen35(request.model) and not _gemma(request.model):
+        return _build_generic_prompt(request, enforce_size_limit=enforce_size_limit, renderer=renderer)
     parts: list[str] = []
     first_system = request.messages[0].role is Role.SYSTEM
     if request.tools:
@@ -1210,14 +1345,14 @@ def tool_grammar(request: ProviderRequest) -> str:
     """A lazy GBNF grammar for this request's tool calls, or "" when there are none."""
     from .local_grammar import enabled, tool_call_grammar
 
-    if not request.tools or not enabled() or _gemma(request.model):
-        # Gemma's calls are checked after generation (gemma_to_qwen3) rather than by a grammar.
+    if not request.tools or not enabled() or _known_family(request.model) in {"gemma4", "generic"}:
+        # Gemma is checked after generation; arbitrary GGUF models use the JSON fallback parser.
         return ""
     tools = [
         (name, _local_tool(tool)["function"]["parameters"])
         for name, tool in _callable_tools(request).items()
     ]
-    return tool_call_grammar(tools, qwen35=request.model.startswith("qwen3.5-"))
+    return tool_call_grammar(tools, qwen35=_is_qwen35(request.model))
 
 
 def parse_qwen_output(
@@ -1251,8 +1386,8 @@ def parse_qwen_output(
         raise _error("Local Qwen returned too many tool calls")
     advertised = frozenset(tool.name for tool in request.tools)
     allowed = _callable_tools(request)
-    qwen35 = request.model.startswith("qwen3.5-")
-    family = "gemma" if gemma else "qwen35" if qwen35 else "qwen3"
+    qwen35 = _is_qwen35(request.model)
+    family = "gemma" if gemma else "qwen35" if qwen35 else ("qwen3" if _is_qwen3(request.model) else "generic")
     if qwen35 and matches and text[matches[-1].end() :].strip():
         raise _call_error(
             "Local Qwen3.5 tool call must not contain a trailing suffix",
@@ -1267,7 +1402,7 @@ def parse_qwen_output(
         if len(raw.encode("utf-8")) > _MAX_TOOL_CALL_BYTES:
             raise _error("Local Qwen tool call arguments exceeded the phone limit")
         try:
-            call = _parse_qwen35_call(raw, allowed) if qwen35 else _decode(raw, "tool call")
+            call = _parse_qwen35_call(raw, allowed) if (qwen35 or raw.lstrip().startswith("<function=")) else _decode(raw, "tool call")
             if not isinstance(call, dict) or set(call) != {"name", "arguments"}:
                 raise _error("Local Qwen returned an invalid tool call object")
             name, arguments = call["name"], call["arguments"]
@@ -1346,7 +1481,11 @@ def _planned_context_size(plan: Any, model_id: str, configured_tokens: int) -> i
         ):
             raise _error("Local Qwen returned an invalid context planning error")
         if error["code"] == "insufficient_memory":
-            return None
+            # The bridge no longer emits this for automatic context planning; keep an older
+            # runtime or a conservative estimate from blocking the first chat message. The
+            # native engine still attempts the allocation and reports a real out-of-memory
+            # failure only if it cannot allocate.
+            return configured_tokens or 4096
         raise _error(error["message"][:500])
     context = plan.get("context_size")
     maximum = family_context_limit(model_id)
@@ -1356,9 +1495,8 @@ def _planned_context_size(plan: Any, model_id: str, configured_tokens: int) -> i
         or not 512 <= installed_maximum <= maximum
         or type(context) is not int
         or not 512 <= context <= installed_maximum
-        or (configured_tokens > 0 and context != configured_tokens)
+        or (configured_tokens > 0 and context > configured_tokens)
         or ("feasible" in plan and type(plan["feasible"]) is not bool)
-        or (configured_tokens == 0 and plan.get("feasible") is False)
     ):
         raise _error("Local Qwen returned an invalid context plan")
     return context
@@ -1383,7 +1521,7 @@ class EmbeddedQwenProvider:
         self._model_root = model_root
         self._model_resolver = model_resolver
         self._projection_resolver = projection_resolver
-        self._context_size = _bounded_integer(context_size, "context size", 512, 262144)
+        self._context_size = _bounded_integer(context_size, "context size", 512, MAX_CONTEXT_TOKENS)
         if memory_mode not in {"balanced", "extended"}:
             raise ValueError("memory mode must be balanced or extended")
         self._memory_mode = memory_mode
@@ -1480,8 +1618,8 @@ class EmbeddedQwenProvider:
         return self.context_plan_ready
 
     def _expected_model_path(self, model_id: str) -> Path:
-        if model_id not in SUPPORTED_MODELS:
-            raise _error("Select an installed, supported small Qwen model")
+        if not valid_model_id(model_id):
+            raise _error("Select an installed local GGUF model")
         root = self._model_root
         if root is None:
             data = os.environ.get("AGENT_WORKSPACE_DATA_DIR")
@@ -1514,7 +1652,7 @@ class EmbeddedQwenProvider:
             ) from None
 
     def _expected_projection_path(self, model_id: str) -> Path:
-        if not model_id.startswith("qwen3.5-"):
+        if not _is_qwen35(model_id):
             raise _error("Choose Qwen3.5 with its installed vision projection to read images")
         family = "2b" if model_id.startswith("qwen3.5-2b-") else "0.8b"
         root = self._expected_model_path(model_id).parent.parent
@@ -1541,6 +1679,28 @@ class EmbeddedQwenProvider:
             raise _error(
                 "Install and verify the matching local Qwen vision projection to read images"
             ) from None
+
+    def _render_prompt(
+        self, request: ProviderRequest, *, enforce_size_limit: bool = True
+    ) -> str:
+        renderer = None
+        if _known_family(request.model) == "generic":
+            def renderer(messages: list[dict[str, str]]) -> str | None:
+                try:
+                    bridge = self._bridge if self._bridge is not None else android_bridge()
+                    result = _decode(
+                        str(bridge.renderChatTemplate(request.model, _json(messages))),
+                        "chat template",
+                    )
+                    if isinstance(result, dict) and isinstance(result.get("prompt"), str):
+                        return result["prompt"]
+                except Exception:
+                    pass
+                return None
+
+        return build_qwen_prompt(
+            request, enforce_size_limit=enforce_size_limit, renderer=renderer
+        )
 
     def _request_body(
         self, request: ProviderRequest, request_id: str, *, verify_model: bool = True
@@ -1573,9 +1733,11 @@ class EmbeddedQwenProvider:
             ),
             # Budget encoding must measure large old histories before the
             # runner compacts them. Only generation crosses the JNI size gate.
-            "prompt": build_qwen_prompt(request, enforce_size_limit=verify_model),
+            "prompt": self._render_prompt(request, enforce_size_limit=verify_model),
             "context_size": self._context_size,
-            "max_output_tokens": min(maximum, 8192, self._context_size // 2),
+            # Keep a quarter for output, matching local_output_budget, so a context
+            # fallback after allocation pressure still leaves room for the prompt.
+            "max_output_tokens": min(maximum, 8192, max(128, self._context_size // 4)),
             "memory_mode": self._memory_mode,
             "threads": self._threads,
             "temperature": temperature,
@@ -1621,7 +1783,7 @@ class EmbeddedQwenProvider:
 
     def measure_context_tokens(self, request: ProviderRequest) -> dict[str, Any]:
         """Measure the rendered prompt; image and JSON transport are not text tokens."""
-        prompt = build_qwen_prompt(request, enforce_size_limit=False)
+        prompt = self._render_prompt(request, enforce_size_limit=False)
         prompt_utf8 = prompt.encode("utf-8")
         image_reserve = (
             sum(len(message.images) for message in request.messages) * _IMAGE_TOKEN_RESERVE
@@ -1684,6 +1846,19 @@ class EmbeddedQwenProvider:
             # A close/cancel must not interrupt another session using the engine.
             with contextlib.suppress(Exception):
                 self._bridge.cancelRequest(request_id)
+
+    def _adopt_context(self, response: Any, model: str) -> None:
+        """Adopt a smaller native context the bridge fell back to after allocation pressure."""
+        if not isinstance(response, dict):
+            return
+        effective_context = response.get("context_size")
+        if (
+            type(effective_context) is int
+            and 512 <= effective_context < self._context_size
+            and effective_context <= family_context_limit(model)
+        ):
+            self._context_size = effective_context
+            self._token_measurement_cache = None
 
     async def aclose(self) -> None:
         self._closed = True
@@ -1799,6 +1974,7 @@ class EmbeddedQwenProvider:
         response = _decode(raw, "native response")
         if not isinstance(response, dict):
             raise _error("Local Qwen returned an invalid native response")
+        self._adopt_context(response, request.model)
         error = response.get("error")
         if isinstance(error, dict):
             # Native timeouts may include measured work already performed.
@@ -1891,8 +2067,8 @@ def install_local_provider_factory() -> None:
             config.validate()
             if config.protocol is not ProviderProtocol.OPENAI_COMPATIBLE:
                 raise _error("The embedded Qwen endpoint requires openai-compatible protocol")
-            if config.model not in SUPPORTED_MODELS:
-                raise _error("Select an installed, supported small Qwen model")
+            if not valid_model_id(config.model):
+                raise _error("Select an installed local GGUF model")
             configured = os.getenv("AGENT_WORKSPACE_LOCAL_CONTEXT_TOKENS", "0")
             if not configured.isdecimal():
                 raise _error("Invalid local context setting")

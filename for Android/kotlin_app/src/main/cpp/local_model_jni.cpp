@@ -43,6 +43,8 @@ constexpr size_t MAX_OUTPUT_BYTES = 256 * 1024;
 constexpr size_t MAX_IMAGES = 4;
 constexpr size_t MAX_TOOL_GRAMMAR_BYTES = 256 * 1024;
 constexpr size_t MAX_RGB_IMAGE_BYTES = 512 * 512 * 3;
+constexpr long long MAX_MODEL_FILE_BYTES = 16LL * 1024 * 1024 * 1024;
+constexpr int MAX_CONTEXT_TOKENS = 1048576;
 std::mutex engine_mutex;
 std::mutex state_mutex;
 std::once_flag backend_once;
@@ -75,6 +77,7 @@ std::unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_m
 std::unique_ptr<FILE, decltype(&fclose)> model_file{nullptr, fclose};
 struct stat loaded_stat{};
 std::unique_ptr<llama_model, decltype(&llama_model_free)> vocabulary_model{nullptr, llama_model_free};
+std::unique_ptr<FILE, decltype(&fclose)> vocabulary_file{nullptr, fclose};
 std::string vocabulary_id;
 struct stat vocabulary_stat{};
 
@@ -157,23 +160,29 @@ struct RequestFailure : std::runtime_error {
         : std::runtime_error(message), code(std::move(code_)) {}
 };
 
-bool supported_model_id(const std::string & id) {
-    return id == "qwen3-0.6b-q4-k-m" || id == "qwen3-1.7b-q4-k-m" ||
-        id == "qwen3-0.6b-q8-0" || id == "qwen3-1.7b-q8-0" ||
-        id == "qwen3.5-0.8b-q4-k-m" || id == "qwen3.5-0.8b-q8-0" ||
-        id == "qwen3.5-2b-q4-k-m" || id == "qwen3.5-2b-q8-0" ||
-        id == "qwen3.5-0.8b-agent-v1-q4-k-m" ||
-        id == "qwen3.5-0.8b-agent-v2-q4-k-m" ||
-        id == "qwen3.5-0.8b-agent-v3-q4-k-m" ||
-        id == "gemma-4-e2b-q4-0";
+bool valid_model_id(const std::string & id) {
+    if (id.empty() || id.size() > 96) return false;
+    if (!(id[0] >= 'a' && id[0] <= 'z') && !(id[0] >= '0' && id[0] <= '9')) return false;
+    for (char c : id) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-';
+        if (!ok) return false;
+    }
+    return id.find("..") == std::string::npos;
 }
 
-bool gemma_model(const std::string & id) { return id.rfind("gemma-4-", 0) == 0; }
+// Exact pinned catalog identity only: a user-imported GGUF whose name starts with
+// "gemma-4-" must use the generic path and its own installed chat template.
+bool gemma_model(const std::string & id) { return id == "gemma-4-e2b-q4-0"; }
 
-/** The longest context each family was trained for. */
-int family_context_limit(const std::string & id) {
-    if (gemma_model(id)) return 131072;
-    return id.rfind("qwen3.5-", 0) == 0 ? 262144 : 32768;
+// Vision joins the exact pinned Qwen3.5 catalog identities; arbitrary imports never
+// inherit a projector because their filename happens to start with "qwen3.5-".
+bool qwen35_vision_model(const std::string & id) {
+    return id == "qwen3.5-0.8b-q4-k-m" || id == "qwen3.5-0.8b-q8-0" ||
+        id == "qwen3.5-0.8b-agent-v3-q4-k-m" ||
+        id == "qwen3.5-2b-q4-k-m" || id == "qwen3.5-2b-q8-0";
+}
+bool qwen35_vision_2b(const std::string & id) {
+    return id == "qwen3.5-2b-q4-k-m" || id == "qwen3.5-2b-q8-0";
 }
 
 std::string dump(const json & value) {
@@ -325,6 +334,7 @@ void evict_prefix_files(const std::string & id) {
 void free_model() {
     drop_prompt_cache();
     vocabulary_model.reset();
+    vocabulary_file.reset();
     vocabulary_id.clear();
     vocabulary_stat = {};
     model.reset();
@@ -356,31 +366,31 @@ int required_int(const json & request, const char * key, int lower, int upper) {
 FILE * open_private_model(const std::string & id, const std::string & path, struct stat & info) {
     const std::string expected = model_root + "/" + id + "/model.gguf";
     if (path != expected || path.find('\0') != std::string::npos)
-        throw RequestFailure("invalid_model_path", "Local Qwen model must be in private model storage");
+        throw RequestFailure("invalid_model_path", "Local model must be in private model storage");
     const int root_fd = open(model_root.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
     if (root_fd < 0) throw RequestFailure("model_not_installed", "Private model storage is unavailable");
     const int directory_fd = openat(root_fd, id.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
     close(root_fd);
-    if (directory_fd < 0) throw RequestFailure("model_not_installed", "Selected local Qwen model is not installed");
+    if (directory_fd < 0) throw RequestFailure("model_not_installed", "Selected local model is not installed");
     const int fd = openat(directory_fd, "model.gguf", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     close(directory_fd);
-    if (fd < 0) throw RequestFailure("model_not_installed", "Selected local Qwen model is not installed");
+    if (fd < 0) throw RequestFailure("model_not_installed", "Selected local model is not installed");
     if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 16 ||
-        info.st_size > 3LL * 1024 * 1024 * 1024) {
+        info.st_size > MAX_MODEL_FILE_BYTES) {
         close(fd);
-        throw RequestFailure("invalid_model_file", "Local Qwen model is not a bounded regular GGUF file");
+        throw RequestFailure("invalid_model_file", "Local model is not a bounded regular GGUF file");
     }
     FILE * file = fdopen(fd, "rb");
     if (!file) {
         close(fd);
-        throw RequestFailure("invalid_model_file", "Local Qwen model could not be opened");
+        throw RequestFailure("invalid_model_file", "Local model could not be opened");
     }
     char magic[4];
     const bool valid = fread(magic, 1, 4, file) == 4 && std::string(magic, 4) == "GGUF";
     rewind(file);
     if (!valid) {
         fclose(file);
-        throw RequestFailure("invalid_model_file", "Local Qwen model has an invalid GGUF header");
+        throw RequestFailure("invalid_model_file", "Local model has an invalid GGUF header");
     }
     return file;
 }
@@ -435,16 +445,15 @@ json generate(const std::string & raw, const std::vector<std::string> & rgb_imag
         });
         if (!request.is_object()) throw RequestFailure("invalid_request", "Native request must be a JSON object");
         required_int(request, "version", 1, 1);
-        const auto id = required_text(request, "model_id", 64);
-        if (!supported_model_id(id))
-            throw RequestFailure("invalid_request", "Unsupported small Qwen model ID");
+        const auto id = required_text(request, "model_id", 96);
+        if (!valid_model_id(id))
+            throw RequestFailure("invalid_request", "Invalid local model ID");
         const auto request_id = required_text(request, "request_id", 80);
         if (!std::regex_match(request_id, std::regex("[A-Za-z0-9_-]{1,80}")))
             throw RequestFailure("invalid_request", "Invalid native inference request ID");
         const auto path = required_text(request, "model_path", 4096);
         const auto prompt = required_text(request, "prompt", MAX_PROMPT_BYTES);
-        const int model_context_limit = family_context_limit(id);
-        const int n_context = required_int(request, "context_size", 512, model_context_limit);
+        const int n_context = required_int(request, "context_size", 512, MAX_CONTEXT_TOKENS);
         const int n_predict = required_int(request, "max_output_tokens", 1, 8192);
         const std::string memory_mode = request.contains("memory_mode")
             ? required_text(request, "memory_mode", 16) : "balanced";
@@ -459,7 +468,7 @@ json generate(const std::string & raw, const std::vector<std::string> & rgb_imag
         if (request.contains("images") && (!request["images"].is_array() ||
             request["images"].size() != rgb_images.size()))
             throw RequestFailure("invalid_image", "Local image metadata does not match RGB input");
-        if (!rgb_images.empty() && (id.rfind("qwen3.5-", 0) != 0 || !request.contains("images")))
+        if (!rgb_images.empty() && (!qwen35_vision_model(id) || !request.contains("images")))
             throw RequestFailure("unsupported_vision", "Select Qwen3.5 to read local images");
         if (!request.contains("temperature") || !request["temperature"].is_number())
             throw RequestFailure("invalid_request", "Invalid native inference temperature");
@@ -513,16 +522,7 @@ json generate(const std::string & raw, const std::vector<std::string> & rgb_imag
             params.progress_callback_user_data = &budget;
             model.reset(llama_model_load_from_file_ptr(file.get(), params));
             if (!model) return budget.stopped() ? interrupt() :
-                failure("model_load_failed", "llama.cpp could not load the installed Qwen GGUF model");
-            char architecture[64]{};
-            llama_model_meta_val_str(model.get(), "general.architecture", architecture, sizeof(architecture));
-            const std::string expected_arch = gemma_model(id) ? "gemma4" : id.rfind("qwen3.5-", 0) == 0 ? "qwen35" : "qwen3";
-            // Gemma 4 E2B counts its per-layer embedding tables, which stay memory-mapped.
-            const uint64_t parameter_limit = gemma_model(id) ? 6000000000ULL : 2750000000ULL;
-            if (std::string(architecture) != expected_arch || llama_model_n_params(model.get()) > parameter_limit) {
-                free_model();
-                return failure("unsupported_model", "This CPU engine accepts only verified small Qwen3, Qwen3.5 or Gemma 4 models");
-            }
+                failure("model_load_failed", "llama.cpp could not load the installed GGUF model");
             model_file = std::move(file);
             std::lock_guard<std::mutex> lock(state_mutex);
             loaded_id = id;
@@ -531,7 +531,7 @@ json generate(const std::string & raw, const std::vector<std::string> & rgb_imag
         }
         const int trained_context = llama_model_n_ctx_train(model.get());
         if (trained_context <= 0 || n_context > trained_context)
-            return failure("context_exceeded", "Selected context exceeds the installed model context metadata");
+            return failure("context_limit_exceeded", "Selected context exceeds the installed model context metadata");
         if (budget.stopped()) return interrupt();
         set_generation_phase("tokenizing");
         const llama_vocab * vocabulary = llama_model_get_vocab(model.get());
@@ -543,13 +543,13 @@ json generate(const std::string & raw, const std::vector<std::string> & rgb_imag
         std::string projection_id;
         size_t image_tokens = 0;
         if (!rgb_images.empty()) {
-            projection_id = id.rfind("qwen3.5-2b-", 0) == 0
+            projection_id = qwen35_vision_2b(id)
                 ? "qwen3.5-2b-vision-f16" : "qwen3.5-0.8b-vision-f16";
             generation_metadata["projection_id"] = projection_id;
             const auto projection_path = required_text(request, "projection_path", 4096);
             struct stat projection_info{};
             projection_file.reset(open_private_model(projection_id, projection_path, projection_info));
-            const int64_t expected_bytes = id.rfind("qwen3.5-2b-", 0) == 0 ? 668227264LL : 204987232LL;
+            const int64_t expected_bytes = qwen35_vision_2b(id) ? 668227264LL : 204987232LL;
             if (projection_info.st_size != expected_bytes)
                 return failure("invalid_projection_file", "The local vision projection has the wrong pinned size");
             auto vision_params = mtmd_context_params_default();
@@ -1013,8 +1013,8 @@ Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeCountPromptTokens(
     try {
         if (!initialized) return result(env, failure("engine_unavailable", "Native tokenizer is unavailable"));
         const auto request = json::parse(bytes(env, input, MAX_TOKENIZER_REQUEST_BYTES));
-        const auto id = required_text(request, "model_id", 64);
-        if (!supported_model_id(id)) throw RequestFailure("invalid_request", "Unsupported tokenizer model ID");
+        const auto id = required_text(request, "model_id", 96);
+        if (!valid_model_id(id)) throw RequestFailure("invalid_request", "Invalid tokenizer model ID");
         const auto path = required_text(request, "model_path", 4096);
         const auto prompt = required_text(request, "prompt", MAX_TOKENIZER_PROMPT_BYTES);
         struct stat info{};
@@ -1029,6 +1029,7 @@ Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeCountPromptTokens(
         else {
             if (!vocabulary_model || vocabulary_id != id || !same_file(vocabulary_stat)) {
                 vocabulary_model.reset();
+                vocabulary_file.reset();
                 vocabulary_id.clear();
                 auto params = llama_model_default_params();
                 params.vocab_only = true;
@@ -1037,6 +1038,7 @@ Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeCountPromptTokens(
                 params.load_mode = LLAMA_LOAD_MODE_MMAP;
                 vocabulary_model.reset(llama_model_load_from_file_ptr(file.get(), params));
                 if (!vocabulary_model) return result(env, failure("tokenization_failed", "Could not load the installed GGUF vocabulary"));
+                vocabulary_file = std::move(file);
                 vocabulary_id = id;
                 vocabulary_stat = info;
             }
@@ -1051,6 +1053,140 @@ Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeCountPromptTokens(
     } catch (const RequestFailure & failure_) { return result(env, failure(failure_.code.c_str(), failure_.what())); }
     catch (const std::bad_alloc &) { return result(env, failure("insufficient_memory", "Local tokenizer allocation failed")); }
     catch (const std::exception &) { return result(env, failure("tokenization_failed", "Local tokenizer request failed")); }
+}
+
+namespace {
+/** Loads a vocabulary-only model using the already-open private descriptor, cached beside the engine. */
+llama_model * load_vocabulary_model(const std::string & id, const std::string & path, const struct stat & info,
+                                    std::unique_ptr<FILE, decltype(&fclose)> & file) {
+    const auto same_file = [&info](const struct stat & previous) {
+        return previous.st_dev == info.st_dev && previous.st_ino == info.st_ino &&
+            previous.st_size == info.st_size && previous.st_mtime == info.st_mtime &&
+            previous.st_ctime == info.st_ctime;
+    };
+    if (model && loaded_id == id && same_file(loaded_stat)) return model.get();
+    if (!vocabulary_model || vocabulary_id != id || !same_file(vocabulary_stat)) {
+        vocabulary_model.reset();
+        vocabulary_file.reset();
+        vocabulary_id.clear();
+        auto params = llama_model_default_params();
+        params.vocab_only = true;
+        params.n_gpu_layers = 0;
+        params.devices = no_gpu_devices;
+        params.load_mode = LLAMA_LOAD_MODE_MMAP;
+        vocabulary_model.reset(llama_model_load_from_file_ptr(file.get(), params));
+        if (!vocabulary_model) return nullptr;
+        vocabulary_file = std::move(file);
+        vocabulary_id = id;
+        vocabulary_stat = info;
+    }
+    return vocabulary_model.get();
+}
+} // namespace
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeInspectModel(
+    JNIEnv * env, jobject, jbyteArray input) {
+    std::unique_lock<std::mutex> lock(engine_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return result(env, failure("engine_busy", "Local engine is busy; model inspection did not interrupt it"));
+    try {
+        if (!initialized) return result(env, failure("engine_unavailable", "Native model inspector is unavailable"));
+        const auto request = json::parse(bytes(env, input, 64 * 1024));
+        const auto id = required_text(request, "model_id", 96);
+        if (!valid_model_id(id)) throw RequestFailure("invalid_request", "Invalid local model ID");
+        const auto path = required_text(request, "model_path", 4096);
+        struct stat info{};
+        std::unique_ptr<FILE, decltype(&fclose)> file(open_private_model(id, path, info), fclose);
+        llama_model * source = load_vocabulary_model(id, path, info, file);
+        if (!source) return result(env, failure("model_load_failed", "llama.cpp could not read the installed GGUF metadata"));
+        auto meta = [&](const char * key) {
+            char buffer[4096]{};
+            if (llama_model_meta_val_str(source, key, buffer, sizeof(buffer)) < 0) return std::string();
+            return std::string(buffer);
+        };
+        std::string architecture = meta("general.architecture");
+        if (architecture.empty()) architecture = "unknown";
+        std::string name = meta("general.name");
+        char description[512]{};
+        llama_model_desc(source, description, sizeof(description));
+        const char * chat_template = llama_model_chat_template(source, nullptr);
+        return result(env, json{
+            {"model_id", id},
+            {"architecture", architecture},
+            {"name", name},
+            {"description", std::string(description)},
+            {"context_tokens", llama_model_n_ctx_train(source)},
+            {"parameters", llama_model_n_params(source)},
+            {"size_bytes", info.st_size},
+            {"has_chat_template", chat_template != nullptr && chat_template[0] != '\0'},
+            {"inspection_source", "installed_gguf_metadata"}
+        });
+    } catch (const RequestFailure & failure_) {
+        return result(env, failure(failure_.code.c_str(), failure_.what()));
+    } catch (const std::bad_alloc &) {
+        return result(env, failure("insufficient_memory", "Local model metadata inspection ran out of memory"));
+    } catch (const std::exception &) {
+        return result(env, failure("model_load_failed", "Local model metadata inspection failed"));
+    }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeRenderChatTemplate(
+    JNIEnv * env, jobject, jbyteArray input) {
+    std::unique_lock<std::mutex> lock(engine_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) return result(env, failure("engine_busy", "Local engine is busy; chat template rendering did not interrupt it"));
+    try {
+        if (!initialized) return result(env, failure("engine_unavailable", "Native chat template renderer is unavailable"));
+        const auto request = json::parse(bytes(env, input, MAX_PROMPT_BYTES + 64 * 1024));
+        const auto id = required_text(request, "model_id", 96);
+        if (!valid_model_id(id)) throw RequestFailure("invalid_request", "Invalid local model ID");
+        const auto path = required_text(request, "model_path", 4096);
+        if (!request.contains("messages") || !request["messages"].is_array())
+            throw RequestFailure("invalid_request", "Chat template messages must be an array");
+        const auto & messages = request["messages"];
+        if (messages.size() > 512) throw RequestFailure("invalid_request", "Too many chat messages");
+        std::vector<std::string> roles, contents;
+        roles.reserve(messages.size());
+        contents.reserve(messages.size());
+        for (const auto & item : messages) {
+            if (!item.is_object() || !item.contains("role") || !item["role"].is_string() ||
+                !item.contains("content") || !item["content"].is_string())
+                throw RequestFailure("invalid_request", "Invalid chat template message");
+            roles.push_back(item["role"].get<std::string>());
+            contents.push_back(item["content"].get<std::string>());
+            if (roles.back().size() > 32 || contents.back().size() > MAX_PROMPT_BYTES)
+                throw RequestFailure("invalid_request", "Chat template message exceeds its limit");
+        }
+        struct stat info{};
+        std::unique_ptr<FILE, decltype(&fclose)> file(open_private_model(id, path, info), fclose);
+        llama_model * source = load_vocabulary_model(id, path, info, file);
+        if (!source) return result(env, failure("model_load_failed", "llama.cpp could not read the installed GGUF template"));
+        const char * tmpl = llama_model_chat_template(source, nullptr);
+        if (!tmpl || !tmpl[0]) return result(env, failure("chat_template_unavailable", "The installed GGUF has no chat template"));
+        std::vector<llama_chat_message> chat;
+        chat.reserve(messages.size());
+        for (size_t i = 0; i < messages.size(); ++i)
+            chat.push_back({roles[i].c_str(), contents[i].c_str()});
+        const bool add_assistant = request.value("add_assistant", true);
+        int32_t needed = llama_chat_apply_template(tmpl, chat.data(), chat.size(), add_assistant, nullptr, 0);
+        if (needed <= 0)
+            return result(env, failure("chat_template_unsupported", "llama.cpp does not support this GGUF chat template"));
+        if (static_cast<size_t>(needed) > MAX_PROMPT_BYTES)
+            return result(env, failure("context_exceeded", "Rendered local prompt exceeds the phone prompt limit"));
+        std::vector<char> buffer(static_cast<size_t>(needed) + 1, '\0');
+        const int32_t applied = llama_chat_apply_template(tmpl, chat.data(), chat.size(), add_assistant,
+            buffer.data(), static_cast<int32_t>(buffer.size()));
+        if (applied < 0 || static_cast<size_t>(applied) > static_cast<size_t>(needed))
+            return result(env, failure("chat_template_failed", "The installed GGUF chat template could not be rendered"));
+        return result(env, json{{"prompt", std::string(buffer.data(), static_cast<size_t>(applied))},
+            {"template_source", "installed_gguf_chat_template"}});
+    } catch (const RequestFailure & failure_) {
+        return result(env, failure(failure_.code.c_str(), failure_.what()));
+    } catch (const std::bad_alloc &) {
+        return result(env, failure("insufficient_memory", "Local chat template rendering ran out of memory"));
+    } catch (const std::exception &) {
+        return result(env, failure("chat_template_failed", "Local chat template rendering failed"));
+    }
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL

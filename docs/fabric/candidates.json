@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-12-26",
+  "policy": "evaluation-only; not bundled, not auto-downloaded, not router-selectable in Cardinal 1.0.0",
+  "candidates": [
+    {
+      "model_id": "botpsy-0.8b-q4-k-m",
+      "title": "QVAC BotPsy 0.8B · Q4_K_M",
+      "repository": "qvac/BotPsy-0.8B-GGUFs",
+      "repository_url": "https://huggingface.co/qvac/BotPsy-0.8B-GGUFs",
+      "filename": "botpsy-0.8b-q4_k_m-imat.gguf",
+      "license": "Apache-2.0",
+      "status": "evaluation-only",
+      "tags": ["qwen3_5", "tool-calling", "agentic", "gguf"],
+      "pinned_sha256": null,
+      "notes": "Official QVAC GGUF repository verified; image/projector and runtime compatibility not yet audited, so 1.0 does not pin or download it."
+    },
+    {
+      "model_id": "botpsy-0.8b-q8-0",
+      "title": "QVAC BotPsy 0.8B · Q8_0",
+      "repository": "qvac/BotPsy-0.8B-GGUFs",
+      "repository_url": "https://huggingface.co/qvac/BotPsy-0.8B-GGUFs",
+      "filename": "botpsy-0.8b-q8_0.gguf",
+      "license": "Apache-2.0",
+      "status": "evaluation-only",
+      "tags": ["qwen3_5", "tool-calling", "gguf"],
+      "pinned_sha256": null,
+      "notes": "Same repository as q4_k_m; needs device benchmark before catalog promotion."
+    },
+    {
+      "model_id": "minicpm5-1b",
+      "title": "MiniCPM5 1B",
+      "repository": "openbmb/MiniCPM5-1B",
+      "repository_url": "https://huggingface.co/openbmb/MiniCPM5-1B",
+      "filename": null,
+      "license": "Apache-2.0",
+      "status": "conversion-required",
+      "tags": ["llama", "tool-calling", "long-context"],
+      "pinned_sha256": null,
+      "notes": "No official GGUF in the base repository at verification time; third-party conversions exist but are not pinned by Cardinal."
+    },
+    {
+      "model_id": "lfm2.5-1.2b-thinking",
+      "title": "LFM2.5 1.2B Thinking",
+      "repository": "LiquidAI/LFM2.5-1.2B-Thinking",
+      "repository_url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Thinking",
+      "filename": null,
+      "license": "other (LFM Open License — review required)",
+      "status": "license-review-required",
+      "tags": ["lfm2", "reasoning"],
+      "pinned_sha256": null,
+      "notes": "License is not Apache/MIT/Gemma-compatible by default; redistribution terms must be reviewed before packaging or download."
+    },
+    {
+      "model_id": "functiongemma-270m-it",
+      "title": "FunctionGemma 270M IT",
+      "repository": "google/functiongemma-270m-it",
+      "repository_url": "https://huggingface.co/google/functiongemma-270m-it",
+      "filename": null,
+      "license": "Gemma Terms of Use",
+      "status": "gated-manual",
+      "tags": ["gemma3", "function-calling"],
+      "pinned_sha256": null,
+      "notes": "Upstream repository is gated (manual approval); not downloadable by the app without user-accepted terms. Third-party GGUFs are not official."
+    },
+    {
+      "model_id": "rwkv7-decision-2.9b-q5-k-m",
+      "title": "RWKV7 Decision 2.9B · Q5_K_M",
+      "repository": "RWKV-Agent-Lab/RWKV7-Decision-2.9B-GGUF",
+      "repository_url": "https://huggingface.co/RWKV-Agent-Lab/RWKV7-Decision-2.9B-GGUF",
+      "filename": "RWKV7-Decision-2.9B-Q5_K_M.gguf",
+      "license": "Apache-2.0",
+      "status": "runtime-not-integrated",
+      "tags": ["rwkv7", "llama.cpp", "text-classification"],
+      "pinned_sha256": null,
+      "notes": "GGUF verified, but the model is a decision/classification head rather than a chat agent; requires a separate runtime path. Not selectable in 1.0."
+    }
+  ]
+}

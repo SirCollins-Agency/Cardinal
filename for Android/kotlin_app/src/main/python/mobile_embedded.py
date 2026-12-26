@@ -55,21 +55,6 @@ def configure_environment(files_dir: str, provider_json: str) -> tuple[Path, Pat
     if type(context_summary_enabled) is not bool:
         raise ValueError("invalid context_summary_enabled")
     model = setting("model", default="gpt-4o-mini")
-    if (
-        base_url.rstrip("/") == "http://127.0.0.1:8080/embedded-qwen/v1"
-        and model.startswith("gemma-4-")
-        and context_tokens > 131072
-    ):
-        raise ValueError("Gemma 4 本地上下文最多 131072 token。请先选择自动或不超过 128K。")
-    if (
-        base_url.rstrip("/") == "http://127.0.0.1:8080/embedded-qwen/v1"
-        and model.startswith("qwen3-")
-        and context_tokens > 32768
-    ):
-        raise ValueError(
-            "Qwen3 本地上下文最多 32768 token。请先选择自动或不超过 32K。"
-            "Qwen3.5 可选择到 262144 token。"
-        )
 
     root = Path(files_dir).resolve()
     home, data, workspace, temporary = (

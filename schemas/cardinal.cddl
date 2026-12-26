@@ -1,0 +1,125 @@
+-- Cardinal 1.0.0 CDDL schema (RFC 8610) for internal canonical-CBOR records.
+-- Encoding is deterministic CBOR (RFC 8949 Section 4.2.1); integer keys are used internally.
+
+envelope-version = "cardinal-envelope/1"
+thread-format = "cardinal-thread/1"
+audit-version = "cardinal-audit/1"
+
+taint = "trusted" / "user" / "derived" / "untrusted" / "synthetic" / "secret"
+
+identifier = tstr .regexp "[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}"
+digest-hex = tstr .size 64
+sha256-bytes = bstr .size 32
+envelope-id = bstr .size 16
+
+; Trust envelope (event log entry payload).
+trust-envelope = {
+  1: envelope-version,          ; version
+  2: envelope-id,               ; envelope id
+  3: tstr .size (1..128),       ; kind, e.g. "graph.node.upsert"
+  4: tstr .size (1..128),       ; actor
+  5: uint,                      ; timestamp ms
+  6: tstr .size (1..128),       ; session id
+  7: any,                       ; payload (kind-specific)
+  8: taint,                     ; taint label
+  9: bstr .size (0 / 32),       ; previous hash (empty for first)
+  10: uint .ge 1,               ; sequence
+  11: { * any => any },         ; provenance map
+}
+
+; Node payload (key 7 of graph.node.upsert envelope); stored as canonical CBOR bytes in projections.
+node-payload = {
+  1: identifier,                ; node_id
+  2: node-kind,                 ; kind
+  3: tstr,                      ; non-empty label
+  4: tstr,                      ; workspace
+  5: taint,                     ; taint
+  6: float / uint,              ; confidence 0..1 (validated)
+  7: { * any => any },          ; canonical-CBOR provenance
+  8: uint,                      ; created_at ms
+  9: uint / null,               ; expires_at ms
+  10: any,                      ; canonical-CBOR data
+}
+
+node-kind = "note" / "fact" / "entity" / "message" / "task" / "artifact" / "source" /
+  "model" / "evidence" / "intent" / "preference" / "routine" / "character" /
+  "workspace" / "project" / "event" / "tool" / "provider" / "skill" / "summary"
+
+edge-payload = {
+  1: identifier,                ; edge_id
+  2: identifier,                ; src node id
+  3: identifier,                ; dst node id
+  4: edge-kind,                 ; kind
+  5: float / uint,              ; weight
+  6: taint,                     ; taint
+  7: uint,                      ; created_at ms
+  8: uint / null,               ; expires_at ms
+  9: any,                       ; canonical-CBOR data
+}
+
+edge-kind = "mentions" / "derived_from" / "supports" / "contradicts" / "part_of" /
+  "produced" / "used_model" / "about" / "follows" / "prefers" / "located_in" /
+  "requires" / "associated_with" / "authored" / "cites" / "member_of" / "before" / "after"
+
+; Materialized node projection in a .cardinal-thread bundle (keys 6).
+node-projection = [
+  identifier,                   ; node_id
+  node-kind,                    ; kind
+  tstr,                         ; label
+  tstr,                         ; workspace
+  taint,                        ; taint
+  float / uint,                 ; confidence
+  bstr,                         ; canonical-CBOR provenance
+  uint,                         ; created_at
+  uint / null,                  ; expires_at
+  bstr                          ; canonical-CBOR data
+]
+
+; Materialized edge projection in a .cardinal-thread bundle (keys 7).
+edge-projection = [
+  identifier,                   ; edge_id
+  identifier,                   ; src
+  identifier,                   ; dst
+  edge-kind,                    ; kind
+  float / uint,                 ; weight
+  taint,                        ; taint
+  uint,                         ; created_at
+  uint / null,                  ; expires_at
+  bstr                          ; canonical-CBOR data
+]
+
+event-entry = [
+  uint .ge 1,                   ; seq
+  bstr .size (0 / 32),          ; prev_hash
+  sha256-bytes,                 ; stored hash
+  bstr                          ; canonical-CBOR trust-envelope bytes
+]
+
+blob-entry = {
+  1: digest-hex,                ; sha256 hex
+  2: uint,                      ; size bytes
+  3: tstr,                      ; mime type
+  4: uint,                      ; created_at ms
+  5: bstr / null                ; content bytes or null
+}
+
+; Portable .cardinal-thread/1 bundle.
+cardinal-thread = {
+  1: thread-format,
+  2: uint,                      ; created_at ms
+  3: bstr,                      ; head hash (32 bytes, empty for empty chain)
+  4: uint,                      ; event count
+  5: [* event-entry],
+  6: [* node-projection],
+  7: [* edge-projection],
+  8: [* blob-entry],            ; missing key 8 treated as []
+  9: bool,                      ; secret_included
+  10: uint                       ; omitted_secret_events
+}
+
+; Audit receipt stored in graph events as `audit.<domain>` envelopes.
+audit-payload = {
+  1: tstr,                      ; domain (e.g. "route", "openai", "fabric")
+  2: tstr,                      ; action/kind
+  3: { * any => any },          ; details
+}

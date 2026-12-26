@@ -13,6 +13,8 @@ object LocalModelContext {
     // 128K kept 2.3 GiB resident against about 1 GiB) and load time; manual choices still go higher.
     const val AUTO_CONTEXT_CEILING = 32768
     private val choices = listOf(512, 4096, 8192, 16384, 32768, 65536, 131072, 262144)
+    const val MAX_MODEL_CONTEXT_TOKENS = 1_048_576
+    const val DEFAULT_MODEL_CONTEXT_TOKENS = 32768
 
     data class Plan(
         val contextTokens: Int,
@@ -31,27 +33,53 @@ object LocalModelContext {
     /** Gemma 4 E2B (Google, Apache-2.0), the second model family the engine runs. */
     const val GEMMA_E2B = "gemma-4-e2b-q4-0"
 
-    fun modelMaximumTokens(modelId: String): Int = when {
+    /** Vision projectors are pinned to the exact catalog Qwen3.5 identities, never name prefixes. */
+    fun visionProjectionId(modelId: String): String? = when (modelId) {
+        "qwen3.5-0.8b-q4-k-m", "qwen3.5-0.8b-q8-0", TrainedLocalModel.ID ->
+            "qwen3.5-0.8b-vision-f16"
+        "qwen3.5-2b-q4-k-m", "qwen3.5-2b-q8-0" ->
+            "qwen3.5-2b-vision-f16"
+        else -> null
+    }
+
+    fun supportsVision(modelId: String): Boolean = visionProjectionId(modelId) != null
+
+    private fun declaredFamilyMaximum(modelId: String): Int? = when {
         modelId == TrainedLocalModel.ID -> 262144
         Regex("qwen3\\.5-(0\\.8b|2b)-(q4-k-m|q8-0)").matches(modelId) -> 262144
         Regex("qwen3-(0\\.6b|1\\.7b)-(q4-k-m|q8-0)").matches(modelId) -> 32768
         modelId == GEMMA_E2B -> 131072
-        else -> throw IllegalArgumentException("Select a supported local model")
+        else -> null
+    }
+
+    /**
+     * Maximum context for a catalog model or arbitrary imported GGUF. Catalog families keep
+     * their trained limits; user imports use the trained context read from their GGUF metadata,
+     * or a conservative default when metadata is unavailable.
+     */
+    fun modelMaximumTokens(modelId: String, installedMaximumTokens: Int = 0): Int {
+        val declared = declaredFamilyMaximum(modelId)
+        if (installedMaximumTokens <= 0) return declared ?: DEFAULT_MODEL_CONTEXT_TOKENS
+        val installed = installedMaximumTokens.coerceIn(MIN_CONTEXT_TOKENS, MAX_MODEL_CONTEXT_TOKENS)
+        return if (declared == null) installed else minOf(declared, installed)
     }
 
     fun plan(modelId: String, modelBytes: Long, installedSha256: String?, loadedModelId: String?,
               requestedTokens: Int, availableRamBytes: Long, availableSwapBytes: Long,
               lowMemory: Boolean, memoryMode: String, visionProjectionBytes: Long = 0,
               installedModelMaximumTokens: Int = 0, needsVision: Boolean = false): Plan {
-        val familyMaximum = modelMaximumTokens(modelId)
-        require(installedModelMaximumTokens == 0 || installedModelMaximumTokens >= MIN_CONTEXT_TOKENS)
-        val maximum = if (installedModelMaximumTokens > 0) minOf(familyMaximum, installedModelMaximumTokens) else familyMaximum
+        require(modelId.isNotBlank() && modelId.length <= 96) { "Invalid local model" }
+        require(installedModelMaximumTokens == 0 ||
+            installedModelMaximumTokens in MIN_CONTEXT_TOKENS..MAX_MODEL_CONTEXT_TOKENS) {
+            "Invalid installed model context metadata"
+        }
+        val maximum = modelMaximumTokens(modelId, installedModelMaximumTokens)
         require(requestedTokens == 0 || requestedTokens in MIN_CONTEXT_TOKENS..maximum) {
             "Configured context is outside the model limits"
         }
         require(memoryMode == "balanced" || memoryMode == "extended") { "Invalid memory mode" }
         require(availableRamBytes >= 0 && availableSwapBytes >= 0) { "Invalid available memory" }
-        require(visionProjectionBytes == 0L || modelId.startsWith("qwen3.5-")) {
+        require(visionProjectionBytes == 0L || supportsVision(modelId)) {
             "This model does not support a vision projection"
         }
         require(!needsVision || visionProjectionBytes > 0L) {
@@ -63,7 +91,12 @@ object LocalModelContext {
                             else LocalModelMemory.visionRequiredBytes(0, visionProjectionBytes)
         val physicalCompute = LocalModelMemory.TEXT_COMPUTE_RESERVE_BYTES +
             if (visionReserve > 0) LocalModelMemory.VISION_COMPUTE_RESERVE_BYTES else 0L
-        val supported = choices.filter { it <= maximum }
+        // Include the model's actual maximum when it is not one of the fixed UI presets and
+        // fits the phone limits, so a 2048-token or 3072-token GGUF can still use its full
+        // trained context.
+        val supported = (choices.filter { it <= maximum } + listOfNotNull(
+            maximum.takeIf { it !in choices && it in MIN_CONTEXT_TOKENS..262144 }
+        )).sorted()
         fun required(tokens: Int): Long {
             val text = LocalModelMemory.estimate(
                 modelId, modelBytes, tokens, loadedModelId, installedSha256).requiredBytes
@@ -79,13 +112,17 @@ object LocalModelContext {
                 LocalModelMemory.canLoad(lowMemory, availableRamBytes,
                 required(it), 0, "balanced", physicalComputeReserveBytes = physicalCompute)
         } ?: 0
-        // An infeasible auto plan is explicit. The bridge reports a memory error
-        // rather than presenting this minimum fallback as a usable context.
-        val selected = if (requestedTokens == 0) recommended.takeIf { it > 0 } ?: MIN_CONTEXT_TOKENS
+        // Starting a chat must never fail before the model gets a chance to load. When the
+        // conservative estimate finds no automatic candidate, keep the largest normal context
+        // up to the floor (4K on supported families) as an advisory fallback: the native engine
+        // still attempts the allocation and reports a real out-of-memory failure only then.
+        val automaticFallback = supported.lastOrNull { it <= AUTO_CONTEXT_FLOOR } ?: MIN_CONTEXT_TOKENS
+        val selected = if (requestedTokens == 0) recommended.takeIf { it > 0 } ?: automaticFallback
                        else requestedTokens
-        return Plan(selected, requestedTokens, maximum, recommended, availableRamBytes,
+        val effectiveRecommended = if (requestedTokens == 0) selected else recommended
+        return Plan(selected, requestedTokens, maximum, effectiveRecommended, availableRamBytes,
             availableSwapBytes, required(selected), memoryMode, supported,
-            feasible(selected) && (requestedTokens > 0 || recommended > 0), visionReserve)
+            feasible(selected), visionReserve)
     }
 
     /** SwapTotal is not available RAM; only the current SwapFree field is counted. */

@@ -2,6 +2,7 @@ package com.origin.cardinal.embedded
 
 import com.origin.cardinal.localmodels.TrainedLocalModel
 import com.origin.cardinal.localmodels.LocalModelPerformance
+import com.origin.cardinal.localmodels.LocalModelArtifactInstaller
 
 import android.content.Context
 import org.json.JSONArray
@@ -157,6 +158,25 @@ data class MobileProviderSettings(
 
         fun expectedLocalModelDigest(model: String): String? = embeddedQwenModels.indexOf(model)
             .takeIf { it >= 0 }?.let { embeddedQwenDigests[it] }
+
+        private fun localModelRoot(context: Context): File =
+            File(context.filesDir.canonicalFile, "agent-data/local-models")
+
+        /** Built-in catalog models plus any safely imported private GGUF directories. */
+        fun localModelIds(context: Context): List<String> {
+            val ids = LinkedHashSet(embeddedQwenModels)
+            val root = localModelRoot(context)
+            val entries = root.listFiles() ?: return ids.toList()
+            for (directory in entries) {
+                val id = directory.name
+                if (!LocalModelArtifactInstaller.validModelId(id) || !directory.isDirectory ||
+                    java.nio.file.Files.isSymbolicLink(directory.toPath())) continue
+                val weights = File(directory, "model.gguf")
+                val marker = File(directory, "installed.json")
+                if (weights.isFile && marker.isFile && !java.nio.file.Files.isSymbolicLink(weights.toPath())) ids.add(id)
+            }
+            return ids.toList()
+        }
         private val cloudModels = (
             openAiModels + anthropicModels + geminiModels + deepSeekModels + grokModels +
                 qwenModels + kimiModels + glmModels + miniMaxModels + mistralModels + cohereModels +
@@ -200,8 +220,7 @@ data class MobileProviderSettings(
         private const val PREFERENCES = "agent-workspace-provider"
 
         private fun verifyLocalWeights(context: Context, model: String) {
-            val index = embeddedQwenModels.indexOf(model)
-            require(index >= 0) { "选择受支持的本机 Qwen 模型" }
+            require(LocalModelArtifactInstaller.validModelId(model)) { "选择有效的本机 GGUF 模型" }
             val files = context.filesDir.canonicalFile
             val root = File(files, "agent-data/local-models")
             val directory = File(root, model)
@@ -210,20 +229,24 @@ data class MobileProviderSettings(
             require(root.canonicalFile == root && directory.canonicalFile == directory &&
                 weights.canonicalFile == weights && marker.canonicalFile == marker &&
                 !Files.isSymbolicLink(weights.toPath()) && !Files.isSymbolicLink(marker.toPath()) &&
-                marker.isFile && marker.length() <= 4096 && weights.isFile) {
-                "请先在本地模型菜单下载并校验模型"
+                marker.isFile && marker.length() <= 8192 && weights.isFile &&
+                weights.length() in 16L..LocalModelArtifactInstaller.MAX_MODEL_BYTES) {
+                "请先在本地模型菜单下载或导入 GGUF 模型"
             }
             val metadata = JSONObject(marker.readText())
+            val recorded = metadata.optString("sha256")
             require(metadata.optString("model_id") == model &&
-                metadata.optString("sha256") == embeddedQwenDigests[index] &&
+                recorded.matches(Regex("[a-f0-9]{64}")) &&
                 metadata.optLong("size") == weights.length()) { "模型安装记录校验失败" }
+            val expected = expectedLocalModelDigest(model)
+            require(expected == null || recorded == expected) { "模型安装记录校验失败" }
             val digest = MessageDigest.getInstance("SHA-256")
             weights.inputStream().buffered(1024 * 1024).use { input ->
                 val buffer = ByteArray(1024 * 1024)
                 while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
             }
-            require(digest.digest().joinToString("") { "%02x".format(it) } == embeddedQwenDigests[index]) {
-                "模型文件校验失败，请重新下载"
+            require(digest.digest().joinToString("") { "%02x".format(it) } == (expected ?: recorded)) {
+                "模型文件校验失败，请重新导入或下载"
             }
         }
 
@@ -331,10 +354,13 @@ data class MobileProviderSettings(
         fun validateLocalContext(baseUrl: String, model: String, contextTokens: Int) {
             require(validLocalContext(contextTokens)) { "Invalid local context size" }
             if (baseUrl.trimEnd('/') != EMBEDDED_QWEN_BASE_URL) return
-            require(model in embeddedQwenModels) { "Select a supported downloaded local model" }
-            val maximum = com.origin.cardinal.localmodels.LocalModelContext.modelMaximumTokens(model)
-            require(contextTokens == 0 || contextTokens <= maximum) {
-                "本地上下文最多：Qwen3 32768、Gemma 4 131072、Qwen3.5 262144 token。请先选择自动或更小的上下文。"
+            require(com.origin.cardinal.localmodels.LocalModelArtifactInstaller.validModelId(model)) {
+                "Select a valid downloaded or imported local GGUF model"
+            }
+            val maximum = com.origin.cardinal.localmodels.LocalModelContext.modelMaximumTokens(
+                model, com.origin.cardinal.localmodels.LocalModelContext.MAX_MODEL_CONTEXT_TOKENS)
+            require(contextTokens == 0 || contextTokens in 512..maximum) {
+                "本地上下文超出模型上限，请选择自动或更小的上下文。"
             }
         }
 
@@ -360,8 +386,8 @@ data class MobileProviderSettings(
                 .toIntOrNull()?.takeIf { validLocalContext(it) } ?: 0
             validateLocalContext(baseUrl, model, contextTokens)
             if (baseUrl.trimEnd('/') == EMBEDDED_QWEN_BASE_URL) {
-                require(protocol == "openai-compatible" && model in embeddedQwenModels) {
-                    "Select a supported downloaded local model"
+                require(protocol == "openai-compatible" && model in localModelIds(context)) {
+                    "Select an installed local GGUF model"
                 }
                 verifyLocalWeights(context, model)
             }

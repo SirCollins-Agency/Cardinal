@@ -14,9 +14,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
 </p>
 
-Cardinal turns an Android 8.0+ phone (4 GB RAM class and up) into a private, local-first agent workspace. It plans and carries out multi-step tasks with real tools — files, PDFs, web, an optional Linux toolchain and Android system actions — and, with the accessibility service enabled, operates other apps when you ask. Models are interchangeable cartridges: cloud APIs you choose, Ollama/LocalAI on your LAN, or on-device GGUF models through llama.cpp. Everything ships in one APK; no Termux or root is needed.
+Cardinal turns an Android 8.0+ (API 26+) phone with 3.5–4 GB+ RAM into a private, local-first agent workspace. It plans and carries out multi-step tasks with real tools — files, PDFs, web, an optional Linux toolchain and Android system actions — and, with the accessibility service enabled, operates other apps when you ask. Models are interchangeable cartridges: cloud APIs you choose, Ollama/LocalAI on your LAN, or on-device GGUF models through llama.cpp. Everything ships in one APK; no Termux or root is needed.
 
-**Cardinal 1.0.0** is the first Cardinal-branded release (`com.origin.cardinal`, signed and distributed from this repository). It is built on the mature Android agent runtime inherited from [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) (Apache-2.0), rebranded with a new app ID and signing identity, and extended with the Cardinal **Intelligence Fabric** — canonical CBOR envelopes, an explainable model router, a local event-sourced context graph, a Rust core crate, and an evidence-first benchmark harness. See [What is new in Cardinal 1.0.0](#what-is-new-in-cardinal-100) and [docs/](docs/README.md).
+**Cardinal 1.0.0** is the first Cardinal-branded release (`com.origin.cardinal`, signed and distributed from this repository). It is built on the mature Android agent runtime inherited from [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) (Apache-2.0), rebranded with a new app ID and signing identity, and extended with the Cardinal **Intelligence Fabric** — canonical CBOR envelopes, an explainable model router, a local event-sourced context graph, a Rust core built into the APK and invoked by the Android runtime, and an evidence-first benchmark harness. See [What is new in Cardinal 1.0.0](#what-is-new-in-cardinal-100) and [docs/](docs/README.md).
 
 ## Download APK
 
@@ -26,7 +26,7 @@ Cardinal turns an Android 8.0+ phone (4 GB RAM class and up) into a private, loc
 
 Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)) and install `Cardinal-android.apk`. The release notes publish the APK's SHA-256 and GitHub also exposes the asset's digest. Cardinal 1.0.0 uses its own package (`com.origin.cardinal`) and fresh signing key, so it installs side by side with — and does not upgrade — upstream Agent Workspace builds.
 
-- **Requirements:** Android 8.0 (API 26) or newer, 64-bit ARM (`arm64-v8a`, preferred) or `x86_64`, 4 GB+ RAM class. 32-bit-only phones cannot install it.
+- **Requirements:** Android 8.0 (API 26) or newer, 64-bit ARM (`arm64-v8a`, preferred) or `x86_64`, 3.5–4 GB+ RAM class (4 GB recommended; 0.8B Q4 models are the intended fit on 3.5–4 GB phones). 32-bit-only phones cannot install it.
 - **Interface:** rendered by the system Android System WebView (Chromium 80+). If WebView is missing or too old, Cardinal explains why and links to the store.
 - **Size:** single base APK (no multi-GB weights bundled). On-device GGUF models, the offline speech model and the optional Linux toolchain are verified on-demand downloads inside the app.
 - **Updates:** the in-app updater checks this repository's releases at start and about every 12 hours; it verifies the release SHA-256 and requires a newer version with a matching signing identity before offering installation.
@@ -43,7 +43,8 @@ Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Age
   - authenticated gateway routes under `/mobile/fabric/*` and an OpenAI-compatible loopback translation layer.
 - **Canonical CBOR everywhere it matters** (RFC 8949 deterministic encoding): internal trust envelopes, graph events, audit records and export bundles are CBOR; JSON remains the edge format for models, MCP and UI.
 - **Pragmatic graph engineering:** SQLite is the event log and truth; typed nodes/edges are materialized projections; graph memory is queryable, forgettable and exportable; no heavy graph database, no hidden memory. See [docs/GRAPH.md](docs/GRAPH.md).
-- **Rust shared core** (`cardinal-core-rust/`): dependency-free Rust implementation of canonical CBOR, CDDL subset validation, trust-envelope/audit hashing, graph validation and routing policy, with cross-language test vectors matching Python.
+- **Rust shared core** (`cardinal-core-rust/`): dependency-free Rust implementation of canonical CBOR, trust-envelope/audit hashing, graph validation and routing policy, with cross-language test vectors matching Python. CI cross-compiles it for both `arm64-v8a` and `x86_64` and links it into `libcardinal_core.so`; the Android runtime loads that library at engine start (`com.origin.cardinal.core.CardinalCore`) and calls it for `.cardinal-thread` verification and canonical-CBOR checks, with Python fallback only on host tests.
+- **Any GGUF, no memory dead-end:** imported or downloaded GGUF models are validated and inspected through llama.cpp metadata/chat-template APIs instead of a fixed family allowlist. Starting a chat never fails with a preflight "not enough memory" error: automatic context planning returns an advisory plan, the native bridge tries the allocation, and GPU/context failures retry on CPU or smaller contexts down to 512 tokens. Designed for Android 8+ phones from the 3.5–4 GB RAM class upward.
 - **Evidence harness:** reproducible benchmark protocol and machine-readable report (`for Android/cardinal_bench.py`) with explicit `simulated` vs `on-device` evidence labels and null results where no device was available.
 - **Release engineering:** signed APK build, signature verification, SHA-256 publication, and a stable `Cardinal-android.apk` release asset consumed by the in-app updater and the README button.
 
@@ -249,6 +250,7 @@ The phone and the computer need to be on the same network, or both on Tailscale.
 | Interface | HTML / CSS / JavaScript (no framework), SVG-filter refraction for the glass style |
 | Agent engine | Python 3.12 embedded with Chaquopy, running the shared `agent_workspace` core in its own process |
 | Local inference | llama.cpp (pinned revision) through JNI; CPU by default, with an ARMv8.2 dot-product build chosen per chip; OpenCL acceleration on Adreno 7-series and newer GPUs (in testing) |
+| Cardinal core | Rust `cardinal-core-rust` cross-compiled per ABI and linked into `libcardinal_core.so`; loaded by the Kotlin runtime and called from the embedded Python graph/fabric |
 | Phone control | Accessibility service; on-screen text recognition with ML Kit (offline) |
 | Storage | SQLite event store in app-private storage; credentials encrypted with Android Keystore |
 | Optional tools | PRoot launcher with a pinned Alpine 3.22 toolchain |
@@ -285,8 +287,8 @@ Cardinal/
 │   ├── skills/              Official skills
 │   ├── training/            Fine-tuning source and frozen synthetic datasets (no weights)
 │   └── docs/                Design notes, plans and reviews
-├── cardinal-core-rust/      Dependency-free Rust core (CBOR, audit, graph, routing policy)
-├── docs/                    Cardinal architecture, fabric, CBOR, graph and release docs
+├── cardinal-core-rust/      Dependency-free Rust core; cross-compiled and linked into libcardinal_core.so at runtime
+├── docs/                    Cardinal architecture, fabric, CBOR, graph, ADRs, schemas and release docs
 ├── Cardinal Brand Kit/      Logo, wordmark, lockups and app icon sources
 ├── src/agent_workspace/     Shared agent engine (runner, tools, providers, storage)
 └── docs/screenshots/        Images used in this README

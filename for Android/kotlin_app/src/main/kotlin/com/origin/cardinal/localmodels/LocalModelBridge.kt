@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
-import com.origin.cardinal.embedded.MobileProviderSettings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -17,9 +16,9 @@ import java.util.concurrent.TimeUnit
 /** A single private CPU or GPU inference engine. This bridge never starts an HTTP server. */
 object LocalModelBridge {
     const val ENGINE_REVISION = "7fe450e19305b828c199d602c23a8337aaa1f03b"
-    private val supportedIds = setOf("qwen3-0.6b-q4-k-m", "qwen3-1.7b-q4-k-m",
-        "qwen3-0.6b-q8-0", "qwen3-1.7b-q8-0", "qwen3.5-0.8b-q4-k-m", "qwen3.5-0.8b-q8-0",
-        "qwen3.5-2b-q4-k-m", "qwen3.5-2b-q8-0", LocalModelContext.GEMMA_E2B) + listOfNotNull(TrainedLocalModel.spec?.id)
+    private val modelIdPattern = Regex("[a-z0-9][a-z0-9.-]{0,95}")
+    private fun validModelId(id: String) = modelIdPattern.matches(id) && ".." !in id
+    private const val MAX_MODEL_BYTES = LocalModelArtifactInstaller.MAX_MODEL_BYTES
     @Volatile private var applicationContext: Context? = null
     @Volatile private var modelRoot: File? = null
     @Volatile private var libraryLoaded = false
@@ -321,9 +320,9 @@ object LocalModelBridge {
     } catch (_: Exception) { threads }
 
     private fun installedVisionProjectionBytes(context: Context, root: File, modelId: String): Long = try {
-        val projection = when {
-            modelId.startsWith("qwen3.5-0.8b-") -> smallVision
-            modelId.startsWith("qwen3.5-2b-") -> mediumVision
+        val projection = when (LocalModelContext.visionProjectionId(modelId)) {
+            smallVision.id -> smallVision
+            mediumVision.id -> mediumVision
             else -> null
         }
         if (projection == null) 0L else {
@@ -334,6 +333,64 @@ object LocalModelBridge {
         }
     } catch (_: Exception) { 0L }
 
+    /** Reads GGUF metadata through llama.cpp without allocating an inference context. */
+    @JvmStatic fun inspectModel(modelId: String): String {
+        val context = applicationContext
+        val root = modelRoot
+        if (context == null || root == null || !libraryLoaded || initializationError != null)
+            return error("engine_unavailable", initializationError ?: "Native inference has not been initialized")
+        if (!validModelId(modelId)) return error("invalid_request", "Invalid local model ID")
+        return try {
+            val weights = privateModelPath(context, root, modelId,
+                File(root, "$modelId/model.gguf").absolutePath)
+            if (!weights.isFile || weights.length() !in 16L..MAX_MODEL_BYTES)
+                return error("model_not_installed", "The selected local model is not installed")
+            val markerDigest = installedDigest(weights, modelId)
+                ?: return error("model_not_verified", "Install and verify the selected local model first")
+            val request = JSONObject().put("model_id", modelId).put("model_path", weights.absolutePath)
+            val result = JSONObject(nativeInspectModel(request.toString().toByteArray(Charsets.UTF_8))
+                .toString(Charsets.UTF_8))
+            if (result.has("error")) return result.toString()
+            result.put("installed_sha256", markerDigest)
+            result.toString()
+        } catch (failure: RequestError) {
+            error(failure.code, failure.message ?: "Invalid local model")
+        } catch (_: Exception) {
+            error("invalid_request", "Local model metadata inspection is unavailable")
+        }
+    }
+
+    /** Applies the installed GGUF's own chat template for non-Qwen/Gemma families. */
+    @JvmStatic fun renderChatTemplate(modelId: String, messagesJson: String): String {
+        val context = applicationContext
+        val root = modelRoot
+        if (context == null || root == null || !libraryLoaded || initializationError != null)
+            return error("engine_unavailable", initializationError ?: "Native inference has not been initialized")
+        if (!validModelId(modelId)) return error("invalid_request", "Invalid local model ID")
+        if (messagesJson.length > LocalModelContext.MAX_PROMPT_BYTES)
+            return error("invalid_request", "Chat template messages are too large")
+        return try {
+            val messages = JSONArray(messagesJson)
+            if (messages.length() !in 1..512) return error("invalid_request", "Invalid chat template messages")
+            val weights = privateModelPath(context, root, modelId,
+                File(root, "$modelId/model.gguf").absolutePath)
+            if (!weights.isFile || weights.length() !in 16L..MAX_MODEL_BYTES)
+                return error("model_not_installed", "The selected local model is not installed")
+            if (installedDigest(weights, modelId) == null)
+                return error("model_not_verified", "Install and verify the selected local model first")
+            val request = JSONObject().put("model_id", modelId).put("model_path", weights.absolutePath)
+                .put("messages", messages).put("add_assistant", true)
+            val encoded = request.toString().toByteArray(Charsets.UTF_8)
+            if (encoded.size > LocalModelContext.MAX_REQUEST_BYTES)
+                return error("invalid_request", "Chat template request is too large")
+            nativeRenderChatTemplate(encoded).toString(Charsets.UTF_8)
+        } catch (failure: RequestError) {
+            error(failure.code, failure.message ?: "Invalid chat template request")
+        } catch (_: Exception) {
+            error("invalid_request", "Local chat template request is invalid")
+        }
+    }
+
     /** Text planning by default; image planning includes its projector allocation. */
     @JvmStatic @JvmOverloads
     fun contextPlan(modelId: String, requestedTokens: Int = 0,
@@ -343,11 +400,8 @@ object LocalModelBridge {
         if (context == null || root == null || !libraryLoaded || initializationError != null)
             return error("engine_unavailable", initializationError ?: "Native inference has not been initialized")
         try {
-            if (modelId !in supportedIds || (memoryMode != "balanced" && memoryMode != "extended"))
+            if (!validModelId(modelId) || (memoryMode != "balanced" && memoryMode != "extended"))
                 throw RequestError("invalid_request", "Invalid local model or memory mode")
-            val maximum = LocalModelContext.modelMaximumTokens(modelId)
-            if (requestedTokens != 0 && requestedTokens !in LocalModelContext.MIN_CONTEXT_TOKENS..maximum)
-                throw RequestError("invalid_request", "Configured context is outside the model limits")
             val weights = privateModelPath(context, root, modelId,
                 File(root, "$modelId/model.gguf").absolutePath)
             // Planning only reads. It used to free the kept context so its memory would not shrink
@@ -355,14 +409,16 @@ object LocalModelBridge {
             // each time the page asked (every 2 s while a task runs), minutes of work to redo on a
             // phone. Its memory is counted as usable instead: generation frees it before it
             // allocates another (generateInternal).
-            if (!weights.isFile || weights.length() !in 16L..(3L * 1024 * 1024 * 1024))
-                throw RequestError("model_not_installed", "The selected local Qwen model is not installed")
+            if (!weights.isFile || weights.length() !in 16L..MAX_MODEL_BYTES)
+                throw RequestError("model_not_installed", "The selected local model is not installed")
+            if (installedDigest(weights, modelId) == null)
+                throw RequestError("model_not_verified", "Install and verify the selected local model first")
             val memory = ActivityManager.MemoryInfo()
             (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
             val state = JSONObject(status())
-            val loaded = state.optString("loaded_model").takeIf { it in supportedIds }
+            val loaded = state.optString("loaded_model").takeIf { validModelId(it) }
             val kept = state.optJSONObject("prompt_cache")?.let { cache ->
-                val keptModel = cache.optString("model_id").takeIf { it in supportedIds } ?: return@let 0L
+                val keptModel = cache.optString("model_id").takeIf { validModelId(it) } ?: return@let 0L
                 runCatching {
                     val keptWeights = privateModelPath(context, root, keptModel, File(root, "$keptModel/model.gguf").absolutePath)
                     LocalModelMemory.keptContextBytes(keptModel, keptWeights.length(), cache.optInt("context_size"),
@@ -373,27 +429,38 @@ object LocalModelBridge {
             // Installed vision capability must not reduce its text capacity.
             // Actual image generation independently verifies and budgets the
             // projector; callers can also request an explicit image plan.
-            if (needsVision && !modelId.startsWith("qwen3.5-"))
+            if (needsVision && !LocalModelContext.supportsVision(modelId))
                 throw RequestError("unsupported_vision", "Select Qwen3.5 to read local images")
             val projectionBytes = if (needsVision)
                 installedVisionProjectionBytes(context, root, modelId) else 0L
             if (needsVision && projectionBytes == 0L)
                 throw RequestError("projection_not_installed",
                     "Install and verify the matching local Qwen vision projection to read images")
-            // Vocabulary-only metadata inspection is cheap and shares the
-            // native engine try-lock. Busy engines keep the declared family
-            // range; generation always rechecks the actual GGUF maximum.
-            val tokenMetadata = JSONObject(countPromptTokens(modelId, " "))
-            val installedMaximum = tokenMetadata.optInt("model_max_context_tokens", 0)
-                .takeIf { it >= LocalModelContext.MIN_CONTEXT_TOKENS } ?: 0
+            // Metadata inspection loads only the GGUF header/vocabulary and pins the
+            // actual trained context maximum. If the engine is busy, planning falls
+            // back safely; generation always rechecks the GGUF maximum on load.
+            val metadata = JSONObject(inspectModel(modelId))
+            val installedMaximum = metadata.optInt("context_tokens", 0)
+                .takeIf { it in LocalModelContext.MIN_CONTEXT_TOKENS..LocalModelContext.MAX_MODEL_CONTEXT_TOKENS }
+                ?: 0
+            // If metadata inspection is temporarily unavailable (the engine is busy), an
+            // explicit context for an unknown imported model may use the full allowed range;
+            // native generation still checks the trained GGUF limit and retries smaller.
+            val fallbackMaximum = if (requestedTokens > 0 && installedMaximum == 0)
+                LocalModelContext.MAX_MODEL_CONTEXT_TOKENS else 0
+            val maximum = LocalModelContext.modelMaximumTokens(modelId, installedMaximum.takeIf { it > 0 } ?: fallbackMaximum)
+            // An explicit request above the installed GGUF's trained context is clamped here
+            // (reported with context_clamped) rather than blocking the conversation.
+            val effectiveRequested = if (requestedTokens > maximum) maximum else requestedTokens
             val usable = usableRamBytes(memory) + kept
             val plan = LocalModelContext.plan(modelId, weights.length(), installedDigest(weights, modelId),
-                loaded, requestedTokens, usable, availableSwapBytes(), memory.lowMemory, memoryMode,
+                loaded, effectiveRequested, usable, availableSwapBytes(), memory.lowMemory, memoryMode,
                 projectionBytes, installedMaximum, needsVision)
             val measured = JSONObject(status()).optJSONObject("last_generation")
             val result = JSONObject()
                 .put("context_size", plan.contextTokens)
-                .put("configured_context_tokens", plan.configuredTokens)
+                .put("configured_context_tokens", requestedTokens)
+                .put("context_clamped", requestedTokens > maximum)
                 .put("model_max_context_tokens", plan.modelMaximumTokens)
                 .put("recommended_context_tokens", plan.recommendedTokens)
                 .put("available_ram_bytes", plan.availableRamBytes)
@@ -410,18 +477,16 @@ object LocalModelBridge {
                 .put("memory_mode", plan.memoryMode)
                 .put("supported_context_tokens", JSONArray(plan.supportedContextTokens))
                 .put("feasible", plan.feasible)
-                .put("memory_estimate_advisory", requestedTokens > 0)
+                .put("memory_estimate_advisory", requestedTokens > 0 || !plan.feasible)
                 .put("recommended_threads", LocalModelPerformance.threads(0, Runtime.getRuntime().availableProcessors()))
                 .put("recommended_timeout_seconds", LocalModelPerformance.timeoutSeconds(0, plan.contextTokens, measured))
                 .put("recommendation_basis", "available_and_swap_cached_ram_and_model_limit; timeout projects measured rates when available")
                 .put("automatic_recommendation_memory_mode", "balanced")
                 .put("automatic_recommendation_uses_swap", false)
-                .put("model_context_limit_source", if (installedMaximum > 0) "installed_gguf_metadata" else "declared_model_family")
-            if (requestedTokens > 0 && !plan.feasible)
+                .put("model_metadata", metadata)
+                .put("model_context_limit_source", if (installedMaximum > 0) "installed_gguf_metadata" else "declared_or_default")
+            if (!plan.feasible)
                 result.put("reason", "当前内存估算偏紧；将尝试所选上下文，实际分配失败时会明确提示。")
-            if (requestedTokens == 0 && !plan.feasible)
-                result.put("error", JSONObject().put("code", "insufficient_memory")
-                    .put("message", "Not enough available memory for a local model context"))
             return result.toString()
         } catch (failure: RequestError) {
             return error(failure.code, failure.message ?: "Invalid local context request")
@@ -483,11 +548,11 @@ object LocalModelBridge {
         if (context == null || root == null || !libraryLoaded || initializationError != null)
             return error("engine_unavailable", "Native inference has not been initialized")
         return try {
-            if (modelId !in supportedIds || prompt.isEmpty() || prompt.toByteArray(Charsets.UTF_8).size > LocalModelContext.MAX_TOKENIZER_PROMPT_BYTES)
+            if (!validModelId(modelId) || prompt.isEmpty() || prompt.toByteArray(Charsets.UTF_8).size > LocalModelContext.MAX_TOKENIZER_PROMPT_BYTES)
                 throw RequestError("invalid_request", "Invalid local tokenizer input")
             val weights = privateModelPath(context, root, modelId, File(root, "$modelId/model.gguf").absolutePath)
-            if (!weights.isFile || installedDigest(weights, modelId) != MobileProviderSettings.expectedLocalModelDigest(modelId))
-                throw RequestError("model_not_installed", "Install and verify the selected private Qwen model first")
+            if (!weights.isFile || weights.length() !in 16L..MAX_MODEL_BYTES || installedDigest(weights, modelId) == null)
+                throw RequestError("model_not_installed", "Install and verify the selected local model first")
             val request = JSONObject().put("model_id", modelId).put("model_path", weights.absolutePath).put("prompt", prompt)
             val encoded = request.toString().toByteArray(Charsets.UTF_8)
             if (encoded.size > LocalModelContext.MAX_TOKENIZER_REQUEST_BYTES)
@@ -510,13 +575,13 @@ object LocalModelBridge {
             val request = JSONObject(requestJson)
             boundedInteger(request, "version", 1, 1)
             val id = request.opt("model_id")
-            if (id !is String || id !in supportedIds)
-                throw RequestError("invalid_request", "Select a supported small Qwen model")
+            if (id !is String || !validModelId(id))
+                throw RequestError("invalid_request", "Select a valid installed local model")
             val requestId = request.opt("request_id")
             if (requestId !is String || !requestId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
                 throw RequestError("invalid_request", "Invalid native inference request ID")
             val nContext = boundedInteger(request, "context_size", LocalModelContext.MIN_CONTEXT_TOKENS,
-                LocalModelContext.modelMaximumTokens(id))
+                LocalModelContext.MAX_MODEL_CONTEXT_TOKENS)
             val nPredict = boundedInteger(request, "max_output_tokens", 1, LocalModelContext.MAX_OUTPUT_TOKENS)
             val memoryMode = if (request.has("memory_mode")) request.opt("memory_mode") else "balanced"
             if (memoryMode !is String || (memoryMode != "balanced" && memoryMode != "extended"))
@@ -558,8 +623,10 @@ object LocalModelBridge {
             // forbidden under either spelling.
             val expected = privateModelPath(context, root, id, path)
             request.put("model_path", expected.absolutePath)
-            if (!expected.isFile || expected.length() !in 16L..(3L * 1024 * 1024 * 1024))
-                throw RequestError("model_not_installed", "The selected local Qwen model is not installed")
+            if (!expected.isFile || expected.length() !in 16L..MAX_MODEL_BYTES)
+                throw RequestError("model_not_installed", "The selected local model is not installed")
+            if (installedDigest(expected, id) == null)
+                throw RequestError("model_not_verified", "Install and verify the selected local model first")
             val state = JSONObject(status())
             if (state.optBoolean("generating"))
                 throw RequestError("engine_busy", "Another local Qwen generation is running")
@@ -576,9 +643,9 @@ object LocalModelBridge {
                     throw RequestError("invalid_image", "Attach one to four supported local images")
                 }
             if (imageCount > 0) {
-                val projection = when {
-                    id.startsWith("qwen3.5-0.8b-") -> smallVision
-                    id.startsWith("qwen3.5-2b-") -> mediumVision
+                val projection = when (LocalModelContext.visionProjectionId(id)) {
+                    smallVision.id -> smallVision
+                    mediumVision.id -> mediumVision
                     else -> throw RequestError("unsupported_vision", "Select Qwen3.5 to read local images")
                 }
                 val projectionFile = privateModelPath(context, root, projection.id,
@@ -608,20 +675,78 @@ object LocalModelBridge {
             // The GPU needs room for ggml's own GPU buffers; when that is short the CPU runs this one.
             if (gpuLayers > 0 && !reusable && !fits(LocalModelMemory.GPU_RESERVE_BYTES) && fits(0))
                 request.put("gpu_layers", 0)
-            val estimateFeasible = reusable ||
-                fits(if (request.getInt("gpu_layers") > 0) LocalModelMemory.GPU_RESERVE_BYTES else 0L)
-            if (!LocalModelPerformance.mayAttemptAllocation(benchmark || runtimeSettings.contextTokens > 0, estimateFeasible))
-                throw RequestError("insufficient_memory", "Not enough available memory for this model and context; choose a smaller context or model")
+            // Both explicit and automatic contexts try the native allocation. The estimate above
+            // only downgraded the GPU lane; the JNI layer reports a real allocation failure.
             val images = try { LocalModelImages.prepare(request) }
                 catch (_: IllegalArgumentException) {
                     throw RequestError("invalid_image", "Local image file, format, encoding or dimensions are invalid")
                 }
-            val nativeRequest = request.toString().toByteArray(Charsets.UTF_8)
-            if (nativeRequest.size > LocalModelContext.MAX_REQUEST_BYTES)
-                throw RequestError("invalid_request", "Native inference request is too large")
-            if (benchmark) return nativeGenerate(nativeRequest, images).toString(Charsets.UTF_8)
-            return followThermalLimit(request.getInt("threads")) {
-                nativeGenerate(nativeRequest, images).toString(Charsets.UTF_8)
+            fun encode(current: JSONObject): ByteArray =
+                current.toString().toByteArray(Charsets.UTF_8).also {
+                    if (it.size > LocalModelContext.MAX_REQUEST_BYTES)
+                        throw RequestError("invalid_request", "Native inference request is too large")
+                }
+            var contextSize = nContext
+            var effectiveRequest = request
+            var triedCpuFallback = false
+            var triedUnload = false
+            while (true) {
+                val nativeRequest = encode(effectiveRequest)
+                val raw = if (benchmark) nativeGenerate(nativeRequest, images).toString(Charsets.UTF_8)
+                else followThermalLimit(effectiveRequest.getInt("threads")) {
+                    nativeGenerate(nativeRequest, images).toString(Charsets.UTF_8)
+                }
+                val response = runCatching { JSONObject(raw) }.getOrNull()
+                    ?: return raw
+                val failure = response.optJSONObject("error")
+                val code = failure?.optString("code")
+                // A GPU allocation or model load can fail where the CPU lane succeeds. Retry
+                // once on CPU at the requested context before shrinking it.
+                if (!benchmark && effectiveRequest.optInt("gpu_layers", 0) > 0 &&
+                    !triedCpuFallback && (code == "insufficient_memory" || code == "model_load_failed")) {
+                    triedCpuFallback = true
+                    nativeReleasePromptCache()
+                    effectiveRequest = JSONObject(effectiveRequest.toString()).put("gpu_layers", 0)
+                    continue
+                }
+                if (!benchmark && (code == "insufficient_memory" || code == "context_limit_exceeded") &&
+                    contextSize > LocalModelContext.MIN_CONTEXT_TOKENS) {
+                    val next = maxOf(LocalModelContext.MIN_CONTEXT_TOKENS, contextSize / 2)
+                    if (next < contextSize) {
+                        // A conservative estimate or a failed allocation must not end the chat
+                        // before the engine has tried a smaller working context. Release the kept
+                        // prompt cache, halve the context and retry while the output allowance fits.
+                        nativeReleasePromptCache()
+                        contextSize = next
+                        effectiveRequest = JSONObject(effectiveRequest.toString())
+                            .put("context_size", next)
+                            .put("max_output_tokens", minOf(
+                                effectiveRequest.optInt("max_output_tokens", 1),
+                                maxOf(128, next / 4)
+                            ).coerceAtLeast(1))
+                        continue
+                    }
+                }
+                if (!benchmark && code == "insufficient_memory" &&
+                    contextSize == LocalModelContext.MIN_CONTEXT_TOKENS && !triedUnload) {
+                    // Last resort at the smallest context: free the mapped weights and
+                    // rebuild the engine from a clean state before reporting out of memory.
+                    triedUnload = true
+                    nativeUnload()
+                    continue
+                }
+                if (response.has("error")) {
+                    // Echo the reduced context even on failure (for example a prompt that no
+                    // longer fits) so Python adopts it before deciding how to recover.
+                    if (contextSize != nContext) {
+                        response.put("context_size", contextSize)
+                        response.put("context_fallback", true)
+                    }
+                    return response.toString()
+                }
+                response.put("context_size", contextSize)
+                response.put("context_fallback", contextSize != nContext)
+                return response.toString()
             }
         } catch (failure: RequestError) {
             return error(failure.code, failure.message ?: "Invalid local inference request")
@@ -687,6 +812,8 @@ object LocalModelBridge {
     private external fun nativeStatus(): ByteArray
     private external fun nativeGenerate(request: ByteArray, images: Array<ByteArray>): ByteArray
     private external fun nativeCountPromptTokens(request: ByteArray): ByteArray
+    private external fun nativeInspectModel(request: ByteArray): ByteArray
+    private external fun nativeRenderChatTemplate(request: ByteArray): ByteArray
     private external fun nativeCancel(requestId: ByteArray)
     private external fun nativeUnload()
     private external fun nativeReleasePromptCache(): Boolean

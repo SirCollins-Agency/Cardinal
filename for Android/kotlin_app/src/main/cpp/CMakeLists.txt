@@ -55,6 +55,84 @@ endfunction()
 agent_qwen_library(agent_qwen)
 target_link_libraries(agent_qwen PRIVATE llama mtmd log android)
 
+# Packaged Rust core (cardinal-core-rust). Built as a static library for each shipped
+# Android ABI and linked into libcardinal_core.so, which the Kotlin/Python runtime loads
+# and calls at engine startup and for .cardinal-thread verification.
+find_program(CARDINAL_CORE_CARGO NAMES cargo
+    HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin")
+if(NOT CARDINAL_CORE_CARGO)
+    message(FATAL_ERROR "cargo is required to build the bundled cardinal-core Rust crate")
+endif()
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(CARDINAL_CORE_RUST_TARGET "aarch64-linux-android")
+elseif(ANDROID_ABI STREQUAL "x86_64")
+    set(CARDINAL_CORE_RUST_TARGET "x86_64-linux-android")
+else()
+    message(FATAL_ERROR "cardinal-core does not support Android ABI ${ANDROID_ABI}")
+endif()
+set(CARDINAL_CORE_RUST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../cardinal-core-rust")
+set(CARDINAL_CORE_MANIFEST "${CARDINAL_CORE_RUST_DIR}/Cargo.toml")
+if(NOT EXISTS "${CARDINAL_CORE_MANIFEST}")
+    message(FATAL_ERROR "cardinal-core Rust crate not found at ${CARDINAL_CORE_MANIFEST}")
+endif()
+set(CARDINAL_CORE_RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cardinal-rust-target")
+set(CARDINAL_CORE_RUST_LIB
+    "${CARDINAL_CORE_RUST_TARGET_DIR}/${CARDINAL_CORE_RUST_TARGET}/release/libcardinal_core.a")
+file(GLOB_RECURSE CARDINAL_CORE_RUST_SOURCES CONFIGURE_DEPENDS
+    "${CARDINAL_CORE_RUST_DIR}/src/*.rs")
+list(APPEND CARDINAL_CORE_RUST_SOURCES
+    "${CARDINAL_CORE_RUST_DIR}/Cargo.toml" "${CARDINAL_CORE_RUST_DIR}/Cargo.lock")
+add_custom_command(
+    OUTPUT "${CARDINAL_CORE_RUST_LIB}"
+    COMMAND "${CMAKE_COMMAND}" -E env
+        "CARGO_TARGET_DIR=${CARDINAL_CORE_RUST_TARGET_DIR}"
+        "${CARDINAL_CORE_CARGO}" build --manifest-path "${CARDINAL_CORE_MANIFEST}"
+        --locked --release --lib --target "${CARDINAL_CORE_RUST_TARGET}"
+    DEPENDS ${CARDINAL_CORE_RUST_SOURCES}
+    WORKING_DIRECTORY "${CARDINAL_CORE_RUST_DIR}"
+    COMMENT "Building cardinal-core Rust runtime for ${CARDINAL_CORE_RUST_TARGET}"
+    VERBATIM)
+add_custom_target(cardinal_core_rust_build DEPENDS "${CARDINAL_CORE_RUST_LIB}")
+add_library(cardinal_core_jni SHARED cardinal_core_jni.cpp)
+target_compile_features(cardinal_core_jni PRIVATE cxx_std_17)
+target_compile_options(cardinal_core_jni PRIVATE -Wall -Wextra -Werror=return-type)
+target_link_options(cardinal_core_jni PRIVATE
+    "-Wl,--gc-sections"
+    "-Wl,--exclude-libs,ALL"
+    "-Wl,-z,max-page-size=16384")
+add_dependencies(cardinal_core_jni cardinal_core_rust_build)
+# Rust's std staticlib uses unwinding for `catch_unwind`; link the NDK's static unwinder
+# explicitly so the shared object has no unresolved `_Unwind_*` symbols at runtime.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(CARDINAL_CORE_UNWIND_ARCH "aarch64")
+else()
+    set(CARDINAL_CORE_UNWIND_ARCH "x86_64")
+endif()
+execute_process(
+    COMMAND "${CMAKE_CXX_COMPILER}" --print-resource-dir
+    OUTPUT_VARIABLE CARDINAL_CORE_CLANG_RESOURCE_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE CARDINAL_CORE_RESOURCE_RESULT)
+set(CARDINAL_CORE_UNWIND_LIB
+    "${CARDINAL_CORE_CLANG_RESOURCE_DIR}/lib/linux/${CARDINAL_CORE_UNWIND_ARCH}/libunwind.a")
+if(NOT CARDINAL_CORE_RESOURCE_RESULT EQUAL 0 OR NOT EXISTS "${CARDINAL_CORE_UNWIND_LIB}")
+    file(GLOB CARDINAL_CORE_UNWIND_CANDIDATES
+        "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/*/lib/clang/*/lib/linux/${CARDINAL_CORE_UNWIND_ARCH}/libunwind.a")
+    list(SORT CARDINAL_CORE_UNWIND_CANDIDATES)
+    list(LENGTH CARDINAL_CORE_UNWIND_CANDIDATES CARDINAL_CORE_UNWIND_COUNT)
+    if(CARDINAL_CORE_UNWIND_COUNT GREATER 0)
+        math(EXPR CARDINAL_CORE_UNWIND_LAST "${CARDINAL_CORE_UNWIND_COUNT} - 1")
+        list(GET CARDINAL_CORE_UNWIND_CANDIDATES ${CARDINAL_CORE_UNWIND_LAST} CARDINAL_CORE_UNWIND_LIB)
+    endif()
+endif()
+if(NOT EXISTS "${CARDINAL_CORE_UNWIND_LIB}")
+    message(FATAL_ERROR "cardinal-core: NDK libunwind.a not found for ${ANDROID_ABI}")
+endif()
+target_link_libraries(cardinal_core_jni PRIVATE
+    "${CARDINAL_CORE_RUST_LIB}" "${CARDINAL_CORE_UNWIND_LIB}" log)
+target_link_options(cardinal_core_jni PRIVATE "-Wl,--no-undefined")
+set_target_properties(cardinal_core_jni PROPERTIES OUTPUT_NAME cardinal_core)
+
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     # The same pinned source compiled for ARMv8.2 dot products and FP16 arithmetic
     # (ggml's android_armv8.2_2 feature set). Without them the 2B model evaluated

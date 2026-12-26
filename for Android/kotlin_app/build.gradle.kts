@@ -41,7 +41,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                targets += listOf("agent_qwen", "agent_qwen_dotprod", "agent_qwen_opencl")
+                targets += listOf("agent_qwen", "agent_qwen_dotprod", "agent_qwen_opencl", "cardinal_core_jni")
                 val archive = providers.environmentVariable("AGENT_LLAMA_ARCHIVE").orNull
                     ?: file("build/tooling/llama.cpp-7fe450e19305b828c199d602c23a8337aaa1f03b.tar.gz")
                         .absolutePath

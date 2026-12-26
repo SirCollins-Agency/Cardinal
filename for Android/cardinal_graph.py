@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import cardinal_cbor as cbor
+import cardinal_native
 
 ENVELOPE_VERSION = "cardinal-envelope/1"
 THREAD_FORMAT = "cardinal-thread/1"
@@ -868,6 +869,12 @@ class CardinalGraph:
             10: omitted,
         }
         raw = cbor.dumps(bundle)
+        native_check = cardinal_native.verify_thread(raw)
+        if native_check is not None and not native_check.get("ok"):
+            raise ValueError(
+                "exported .cardinal-thread bundle failed native cardinal-core verification: "
+                + str(native_check.get("error") or "unknown error")
+            )
         digest = hashlib.sha256(raw).hexdigest()
         if path is not None:
             target = Path(path)
@@ -893,6 +900,13 @@ class CardinalGraph:
     @staticmethod
     def validate_thread(raw: bytes) -> dict[str, Any]:
         """Verify a ``.cardinal-thread`` bundle offline. Raises ValueError on tampering."""
+        if isinstance(raw, (bytes, bytearray, memoryview)):
+            native_check = cardinal_native.verify_thread(bytes(raw))
+            if native_check is not None and not native_check.get("ok"):
+                raise ValueError(
+                    "native cardinal-core verification failed: "
+                    + str(native_check.get("error") or "unknown error")
+                )
         bundle = cbor.loads(raw)
         if not isinstance(bundle, dict) or bundle.get(1) != THREAD_FORMAT:
             raise ValueError("not a cardinal-thread/1 bundle")

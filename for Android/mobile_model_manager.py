@@ -37,6 +37,8 @@ def _managed_files(model) -> tuple[str, ...]:
 
 _PREFIX_CACHE = "prefix-cache"
 _SOURCE_IDS = ("huggingface", "modelscope")
+_MODEL_ID = re.compile(r"[a-z0-9][a-z0-9.-]{0,95}")
+_IMPORTED_MAX_BYTES = 16 * 1024**3
 
 
 class _SourceFailed(Exception):
@@ -57,6 +59,132 @@ def _atomic_json(path: Path, value: dict) -> None:
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _valid_model_id(model_id: object) -> bool:
+    return (
+        isinstance(model_id, str)
+        and _MODEL_ID.fullmatch(model_id) is not None
+        and ".." not in model_id
+    )
+
+
+def _gguf_magic(path: Path) -> bool:
+    try:
+        with path.open("rb") as stream:
+            return stream.read(4) == b"GGUF"
+    except OSError:
+        return False
+
+
+def _imported_record(directory: Path, root: Path) -> dict | None:
+    model_id = directory.name
+    weights = directory / "model.gguf"
+    marker = directory / "installed.json"
+    if (
+        not _valid_model_id(model_id)
+        or directory.is_symlink()
+        or not directory.is_dir()
+        or directory.resolve().parent != root
+        or (not weights.exists() and not marker.exists())
+    ):
+        return None
+    base = {
+        "model_id": model_id,
+        "title": f"{model_id} · 导入 GGUF",
+        "repository": None,
+        "revision": "imported",
+        "filename": "model.gguf",
+        "size_bytes": 0,
+        "sha256": None,
+        "quantization": "GGUF",
+        "publisher": "用户导入",
+        "official_weights": False,
+        "license": "请查看模型许可",
+        "source_page": None,
+        "download_url": None,
+        "format": "gguf",
+        "local_import": True,
+        "supports_tools": True,
+        "kind": "model",
+        "supports_vision": False,
+        "vision_projector_id": None,
+        "family": "GGUF",
+        "minimum_available_ram_bytes": 0,
+        "memory_note": "导入 GGUF；实际上下文与内存由 llama.cpp 元数据和运行结果决定。",
+    }
+    try:
+        if (
+            weights.is_symlink()
+            or marker.is_symlink()
+            or not weights.is_file()
+            or not marker.is_file()
+            or not marker.resolve().is_relative_to(root)
+            or not weights.resolve().is_relative_to(root)
+        ):
+            raise ValueError("导入模型文件路径不安全")
+        metadata = json.loads(marker.read_text(encoding="utf-8"))
+        size = weights.stat().st_size
+        digest = metadata.get("sha256") if isinstance(metadata, dict) else None
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("model_id") != model_id
+            or not isinstance(digest, str)
+            or re.fullmatch(r"[a-f0-9]{64}", digest) is None
+            or type(metadata.get("size")) is not int
+            or metadata["size"] != size
+            or not 16 <= size <= _IMPORTED_MAX_BYTES
+            or not _gguf_magic(weights)
+        ):
+            raise ValueError("导入模型安装记录无效")
+        base.update(
+            size_bytes=size,
+            sha256=digest,
+            installed=True,
+            has_local_files=True,
+            valid=True,
+            minimum_available_ram_bytes=size + 512 * 1024**2,
+        )
+        base["state"] = "installed"
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        base.update(
+            installed=False,
+            has_local_files=True,
+            valid=False,
+            state="failed",
+            error=str(exc)[:300],
+        )
+    return base
+
+
+def _validate_imported_file(path: Path, root: Path, model: dict, marker: Path) -> None:
+    if (
+        path.is_symlink()
+        or marker.is_symlink()
+        or not path.is_file()
+        or not marker.is_file()
+        or not path.resolve().is_relative_to(root)
+        or not marker.resolve().is_relative_to(root)
+    ):
+        raise ValueError("model integrity failed: unsafe imported path")
+    if path.stat().st_size != model["size_bytes"]:
+        raise ValueError("model integrity failed: size mismatch")
+    metadata = json.loads(marker.read_text(encoding="utf-8"))
+    if (
+        metadata.get("model_id") != model["model_id"]
+        or metadata.get("size") != model["size_bytes"]
+        or metadata.get("sha256") != model["sha256"]
+    ):
+        raise ValueError("model integrity failed: installed metadata mismatch")
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        if source.read(4) != b"GGUF":
+            raise ValueError("model integrity failed: not GGUF weights")
+        source.seek(0)
+        while chunk := source.read(1024 * 1024):
+            digest.update(chunk)
+    if digest.hexdigest() != model["sha256"]:
+        raise ValueError("model integrity failed: SHA256 mismatch")
 
 
 # While no source can be reached, a download waits and tries again: the phone went offline, or the
@@ -146,10 +274,33 @@ class ModelManager:
                 # The engine stopped under it; resume_interrupted() goes on with it.
                 record.update(state="paused", error=None, interrupted=True)
 
+    def _imported_models(self) -> dict[str, dict]:
+        result = {}
+        try:
+            entries = list(self.root.iterdir())
+        except OSError:
+            entries = []
+        for directory in entries:
+            if directory.name in self.catalog:
+                continue
+            record = _imported_record(directory, self.root)
+            if record is not None:
+                result[directory.name] = record
+        return result
+
     def _model(self, model_id):
-        if not isinstance(model_id, str) or model_id not in self.catalog:
-            raise ValueError("unknown catalog model")
-        return self.catalog[model_id]
+        if isinstance(model_id, str) and model_id in self.catalog:
+            return self.catalog[model_id]
+        if not _valid_model_id(model_id):
+            raise ValueError("unknown catalog or imported model")
+        directory = self.root / model_id
+        record = _imported_record(directory, self.root)
+        if record is None:
+            raise ValueError("unknown catalog or imported model")
+        return record
+
+    def _is_imported(self, model_id) -> bool:
+        return model_id not in self.catalog
 
     def _directory(self, model_id):
         self._model(model_id)
@@ -210,9 +361,20 @@ class ModelManager:
 
     def installed_path(self, model_id) -> Path:
         model = self._model(model_id)
-        directory = self._directory(model_id)
+        directory = self.root / model_id
         path, marker = directory / _weights_name(model), directory / "installed.json"
         try:
+            if model.get("local_import"):
+                if not model.get("valid"):
+                    raise ValueError("imported model metadata is invalid")
+                if path.is_symlink() or marker.is_symlink():
+                    raise ValueError("model integrity failed: unsafe imported path")
+                stat = path.stat()
+                stamp = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+                if self._verified.get(model_id) != stamp:
+                    _validate_imported_file(path, self.root, model, marker)
+                    self._verified[model_id] = stamp
+                return path
             if path.is_symlink() or marker.is_symlink():
                 raise ValueError("model integrity failed: unsafe installed path")
             metadata = json.loads(marker.read_text(encoding="utf-8"))
@@ -227,7 +389,7 @@ class ModelManager:
                 self._validate_file(path, model)
                 self._verified[model_id] = stamp
             return path
-        except (OSError, json.JSONDecodeError, AttributeError) as exc:
+        except (OSError, json.JSONDecodeError, AttributeError, ValueError) as exc:
             raise ValueError("model is not installed with verified integrity") from exc
 
     def snapshot(self):
@@ -279,6 +441,23 @@ class ModelManager:
                     "vision_component_installed": bool(component and component["installed"]),
                 }
             )
+        for model_id, record in self._imported_models().items():
+            record = dict(record)
+            if record.get("installed"):
+                try:
+                    self.installed_path(model_id)
+                except ValueError:
+                    record.update(
+                        installed=False,
+                        valid=False,
+                        state="failed",
+                        error="Imported model failed integrity validation",
+                    )
+            record.setdefault("local_import", True)
+            record.setdefault(
+                "minimum_available_ram_bytes", record.get("size_bytes", 0) + 512 * 1024**2
+            )
+            models.append(record)
         return {
             "models": models,
             "vision_components": components,
@@ -304,6 +483,8 @@ class ModelManager:
 
     def start_download(self, model_id, source="auto", prefer=None):
         model = self._model(model_id)
+        if model.get("local_import") is True:
+            raise ValueError("Imported GGUF models are replaced by removing and importing another file")
         if model.get("local_artifact") is True:
             raise ValueError("Import this local training artifact from a file")
         if any(not job.done() for job in self._jobs.values()):
@@ -528,7 +709,7 @@ class ModelManager:
 
     def remove(self, model_id):
         model = self._model(model_id)
-        directory = self._directory(model_id)
+        directory = self.root / model_id
         job = self._jobs.get(model_id)
         if job is not None and not job.done():
             raise ValueError("pause this download before removing it")
@@ -546,7 +727,12 @@ class ModelManager:
             if exc.errno not in {errno.ENOTEMPTY, errno.EEXIST}:
                 raise
         self._verified.pop(model_id, None)
-        self._update(model_id, state="not_installed", downloaded_bytes=0, error=None)
+        if self._is_imported(model_id):
+            with self._lock:
+                if self._states.pop(model_id, None) is not None:
+                    _atomic_json(self.root / "downloads.json", self._states)
+        else:
+            self._update(model_id, state="not_installed", downloaded_bytes=0, error=None)
         return {"model_id": model_id, "state": "not_installed"}
 
     async def aclose(self):

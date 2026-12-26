@@ -76,10 +76,14 @@ def _float_bytes(value: float) -> bytes:
             return b"\xf9" + half
     except OverflowError:
         pass
-    single = struct.pack(">f", value)
-    restored = struct.unpack(">f", single)[0]
-    if restored == value and math.copysign(1.0, restored) == sign:
-        return b"\xfa" + single
+    try:
+        single = struct.pack(">f", value)
+    except OverflowError:
+        single = None
+    if single is not None:
+        restored = struct.unpack(">f", single)[0]
+        if restored == value and math.copysign(1.0, restored) == sign:
+            return b"\xfa" + single
     return b"\xfb" + struct.pack(">d", value)
 
 

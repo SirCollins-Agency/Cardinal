@@ -861,6 +861,80 @@ class MobileManagement:
 
             output = live_output(query.get("attempt_id", [""])[0])
             return 200, output or {"active": False, "text": "", "bytes": 0}
+        if path == "/mobile/fabric/status":
+            import cardinal_fabric as fabric
+
+            store, graph = self._fabric()
+            return 200, await asyncio.to_thread(
+                fabric.fabric_status, store.load(), manager=self.models, graph=graph
+            )
+        if path == "/mobile/fabric/config":
+            store, _ = self._fabric()
+            return 200, {"config": await asyncio.to_thread(store.load)}
+        if path == "/mobile/fabric/candidates":
+            import cardinal_fabric as fabric
+
+            return 200, {
+                "candidates": [dict(item) for item in fabric.CANDIDATE_MODELS],
+                "note": "metadata only: candidates are not bundled and are not selectable in 1.0",
+            }
+        if path.startswith("/mobile/fabric/graph"):
+            _, graph = self._fabric()
+            if path == "/mobile/fabric/graph":
+                try:
+                    audit_limit = int(query.get("audit_limit", ["25"])[0])
+                except ValueError as exc:
+                    raise ValueError("audit_limit must be an integer") from exc
+                return 200, {
+                    "stats": await asyncio.to_thread(graph.stats),
+                    "audit": await asyncio.to_thread(graph.audit_log, audit_limit),
+                }
+            if path == "/mobile/fabric/graph/query":
+                try:
+                    limit = int(query.get("limit", ["50"])[0])
+                except ValueError as exc:
+                    raise ValueError("limit must be an integer") from exc
+                text = query.get("text", [""])[0] or None
+                workspace = query.get("workspace", [""])[0] or None
+                node_kind = query.get("kind", [""])[0] or None
+                taint = query.get("taint", [""])[0] or None
+                nodes = await asyncio.to_thread(
+                    graph.query, text, workspace=workspace, node_kind=node_kind, taint=taint, limit=limit
+                )
+                return 200, {"nodes": nodes}
+            if path == "/mobile/fabric/graph/node":
+                node_id = query.get("node_id", [""])[0]
+                if not node_id:
+                    raise ValueError("node_id is required")
+                node = await asyncio.to_thread(graph.get_node, node_id)
+                if node is None:
+                    raise KeyError(node_id)
+                answer = {"node": node}
+                if query.get("depth", [""])[0]:
+                    try:
+                        depth = int(query.get("depth", ["1"])[0])
+                    except ValueError as exc:
+                        raise ValueError("depth must be an integer") from exc
+                    answer.update(await asyncio.to_thread(graph.neighbors, node_id, depth=depth))
+                return 200, answer
+            if path == "/mobile/fabric/graph/neighbors":
+                node_id = query.get("node_id", [""])[0]
+                if not node_id:
+                    raise ValueError("node_id is required")
+                try:
+                    depth = int(query.get("depth", ["1"])[0])
+                    limit = int(query.get("limit", ["100"])[0])
+                except ValueError as exc:
+                    raise ValueError("depth and limit must be integers") from exc
+                return 200, await asyncio.to_thread(graph.neighbors, node_id, depth=depth, limit=limit)
+            if path == "/mobile/fabric/graph/audit":
+                try:
+                    limit = int(query.get("limit", ["100"])[0])
+                except ValueError as exc:
+                    raise ValueError("limit must be an integer") from exc
+                return 200, {"events": await asyncio.to_thread(graph.audit_log, limit)}
+            if path == "/mobile/fabric/graph/blobs":
+                return 200, {"blobs": await asyncio.to_thread(graph.blobs_metadata)}
         return None
 
     def notification_rules(self):
@@ -1578,7 +1652,286 @@ class MobileManagement:
             if operation == "cancel":
                 manager = await self.toolchain()
                 return 200, await asyncio.to_thread(manager.cancel)
+        if path.startswith("/mobile/fabric/"):
+            return await self._fabric_post(path, payload)
         return None
+
+    # ------------------------------------------------------------------ Intelligence Fabric
+    def _fabric(self):
+        """Lazily open the fabric config store and event-sourced graph in app-private data."""
+        parts = getattr(self, "_fabric_parts", None)
+        if parts is None:
+            import cardinal_fabric as fabric
+            import cardinal_graph as graph
+
+            root = self.data / "fabric"
+            parts = (fabric.FabricConfigStore(root), graph.CardinalGraph(root))
+            self._fabric_parts = parts
+        return parts
+
+    @staticmethod
+    def _fabric_key_target(provider_id):
+        return f"cardinal-fabric:{provider_id}"
+
+    def _fabric_credentials(self):
+        from agent_workspace.credentials import default_credential_store
+
+        return default_credential_store()
+
+    def _fabric_api_keys(self, config):
+        """Resolve provider keys from the platform credential store; secrets never enter JSON."""
+        keys = {}
+        store = None
+        for provider in config.get("providers", []):
+            ref = provider.get("api_key_ref")
+            if not ref:
+                continue
+            if store is None:
+                try:
+                    store = self._fabric_credentials()
+                except Exception:
+                    return {}
+            try:
+                value = store.get(self._fabric_key_target(provider["id"]))
+            except Exception:
+                value = None
+            if value:
+                keys[ref] = value
+        return keys
+
+    async def fabric_openai_chat(self, payload):
+        """One OpenAI-compatible chat request translated by the fabric (loopback endpoint)."""
+        import cardinal_fabric as fabric
+
+        store, graph = self._fabric()
+        config = await asyncio.to_thread(store.load)
+        api_keys = await asyncio.to_thread(self._fabric_api_keys, config)
+        return await asyncio.to_thread(
+            fabric.openai_chat, payload, config=config, manager=self.models, graph=graph,
+            api_keys=api_keys, timeout=90.0,
+        )
+
+    def fabric_openai_models(self):
+        """OpenAI ``/v1/models`` list: alias, installed on-device models and enabled providers."""
+        import cardinal_fabric as fabric
+
+        store, _ = self._fabric()
+        config = store.load()
+        registry = fabric.build_registry(manager=self.models, config=config)
+        created = int(time.time())
+        data = [{
+            "id": config["loopback_openai"]["model_alias"], "object": "model",
+            "created": created, "owned_by": "cardinal",
+            "cardinal": {"lane": "auto", "status": "router", "installed": True},
+        }]
+        for model in registry["on_device"]:
+            if not model["installed"]:
+                continue
+            data.append({
+                "id": model["model_id"], "object": "model", "created": created,
+                "owned_by": "cardinal-on-device",
+                "cardinal": {"lane": "on_device", "status": "ready", "installed": True,
+                             "capabilities": model["capabilities"], "runtime": model["runtime"]},
+            })
+        for provider in config["providers"]:
+            if not provider["enabled"]:
+                continue
+            for name in provider["models"]:
+                data.append({
+                    "id": f"{provider['id']}/{name}", "object": "model", "created": created,
+                    "owned_by": provider["id"],
+                    "cardinal": {"lane": provider["lane"], "status": "ready", "installed": True,
+                                 "capabilities": provider["capabilities"], "runtime": "openai-compatible"},
+                })
+        return {"object": "list", "data": data}
+
+    async def _fabric_post(self, path, payload):
+        import base64
+
+        import cardinal_fabric as fabric
+
+        if not isinstance(payload, dict):
+            raise ValueError("request body must be a JSON object")
+        store, graph = self._fabric()
+        if path == "/mobile/fabric/config":
+            if not isinstance(payload, dict):
+                raise ValueError("config update must be a JSON object")
+            changes = payload.get("config") if isinstance(payload.get("config"), dict) else payload
+            allowed = {"privacy_mode", "providers", "role_preferences", "loopback_openai"}
+            unknown = set(changes) - allowed
+            if unknown:
+                raise ValueError(f"unknown fabric config keys: {', '.join(sorted(unknown))}")
+            update = {key: changes[key] for key in allowed if key in changes}
+            updated = await asyncio.to_thread(store.update, update)
+            receipt = await asyncio.to_thread(
+                graph.record_audit, "fabric", "config_update", {
+                    "privacy_mode": updated["privacy_mode"],
+                    "providers": [item["id"] for item in updated["providers"]],
+                    "role_preferences": sorted(updated["role_preferences"]),
+                    "loopback_openai": updated["loopback_openai"],
+                }, session_id="fabric",
+            )
+            status = await asyncio.to_thread(
+                fabric.fabric_status, updated, manager=self.models, graph=graph
+            )
+            return 200, {
+                "config": updated, "status": status,
+                "audit": {"seq": receipt["seq"], "hash": receipt["hash"]},
+            }
+        if path == "/mobile/fabric/route":
+            if not isinstance(payload, dict):
+                raise ValueError("route request must be a JSON object")
+            config = await asyncio.to_thread(store.load)
+            decision = await asyncio.to_thread(
+                fabric.route_request, payload, config=config, manager=self.models, graph=graph
+            )
+            return 200, decision
+        if path == "/mobile/fabric/providers/key":
+            provider_id, api_key = payload.get("provider_id"), payload.get("api_key")
+            if not isinstance(provider_id, str) or not provider_id:
+                raise ValueError("provider_id is required")
+            if not isinstance(api_key, str) or not api_key.strip():
+                raise ValueError("api_key is required")
+            config = await asyncio.to_thread(store.load)
+            if not any(item["id"] == provider_id for item in config["providers"]):
+                raise KeyError(provider_id)
+            await asyncio.to_thread(
+                self._fabric_credentials().set, self._fabric_key_target(provider_id), api_key.strip()
+            )
+            providers = []
+            for item in config["providers"]:
+                if item["id"] == provider_id and not item.get("api_key_ref"):
+                    item = {**item, "api_key_ref": provider_id}
+                providers.append(item)
+            updated = await asyncio.to_thread(store.save, {**config, "providers": providers})
+            receipt = await asyncio.to_thread(
+                graph.record_audit, "fabric", "provider_key_stored",
+                {"provider_id": provider_id}, session_id="fabric",
+            )
+            return 200, {
+                "provider_id": provider_id, "stored": True, "config": updated,
+                "audit": {"seq": receipt["seq"], "hash": receipt["hash"]},
+            }
+        if path == "/mobile/fabric/providers/key/delete":
+            provider_id = payload.get("provider_id")
+            if not isinstance(provider_id, str) or not provider_id:
+                raise ValueError("provider_id is required")
+            config = await asyncio.to_thread(store.load)
+            if not any(item["id"] == provider_id for item in config["providers"]):
+                raise KeyError(provider_id)
+            try:
+                await asyncio.to_thread(
+                    self._fabric_credentials().delete, self._fabric_key_target(provider_id)
+                )
+            except Exception:
+                pass
+            receipt = await asyncio.to_thread(
+                graph.record_audit, "fabric", "provider_key_deleted",
+                {"provider_id": provider_id}, session_id="fabric",
+            )
+            return 200, {
+                "provider_id": provider_id, "stored": False, "config": config,
+                "audit": {"seq": receipt["seq"], "hash": receipt["hash"]},
+            }
+        if path == "/mobile/fabric/openai/chat":
+            if not isinstance(payload, dict):
+                raise ValueError("chat request must be a JSON object")
+            return await self.fabric_openai_chat(payload)
+        if path == "/mobile/fabric/graph/node":
+            data = payload.get("data")
+            if data is not None and not isinstance(data, (dict, list, str, int, float, bool)):
+                raise ValueError("node data must be a CBOR-compatible value")
+            provenance = payload.get("provenance")
+            if provenance is not None and not isinstance(provenance, dict):
+                raise ValueError("provenance must be an object")
+            receipt = await asyncio.to_thread(
+                graph.add_node,
+                kind=payload.get("kind"), label=payload.get("label"),
+                node_id=payload.get("node_id"), workspace=payload.get("workspace") or "default",
+                data=payload.get("data"), taint=payload.get("taint") or "user",
+                confidence=payload.get("confidence", 1.0), provenance=provenance,
+                ttl_s=payload.get("ttl_s"), session_id=payload.get("session_id") or "fabric",
+                actor="user",
+            )
+            node = await asyncio.to_thread(graph.get_node, receipt["node_id"])
+            return 200, {"receipt": receipt, "node": node}
+        if path == "/mobile/fabric/graph/edge":
+            receipt = await asyncio.to_thread(
+                graph.add_edge,
+                src=payload.get("src"), dst=payload.get("dst"), kind=payload.get("kind"),
+                edge_id=payload.get("edge_id"), weight=float(payload.get("weight", 1.0)),
+                taint=payload.get("taint") or "derived", data=payload.get("data"),
+                ttl_s=payload.get("ttl_s"), session_id=payload.get("session_id") or "fabric",
+                actor="user",
+            )
+            return 200, {"receipt": receipt}
+        if path == "/mobile/fabric/graph/forget":
+            node_id = payload.get("node_id")
+            if not isinstance(node_id, str) or not node_id:
+                raise ValueError("node_id is required")
+            receipt = await asyncio.to_thread(
+                graph.forget, node_id, cascade=bool(payload.get("cascade", True)),
+                session_id=payload.get("session_id") or "fabric",
+            )
+            return 200, {"receipt": receipt, "forgotten": node_id}
+        if path == "/mobile/fabric/graph/prune":
+            receipt = await asyncio.to_thread(graph.prune_expired)
+            return 200, {"receipt": receipt}
+        if path == "/mobile/fabric/graph/export":
+            include_blobs = bool(payload.get("include_blobs", True))
+            include_secret = payload.get("include_secret") is True
+            export_dir = self.data / "fabric-exports"
+            export_dir.mkdir(parents=True, exist_ok=True)
+            target = export_dir / (
+                f"cardinal-thread-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
+                f"-{secrets.token_hex(4)}.cardinal-thread"
+            )
+            result = await asyncio.to_thread(
+                graph.export_thread, target, include_blobs=include_blobs, include_secret=include_secret
+            )
+            raw = result.pop("bundle", b"")
+            result["file"] = str(target)
+            result["download"] = target.name
+            if payload.get("inline", True) and len(raw) <= 4 * 1024 * 1024:
+                result["bundle_base64"] = base64.b64encode(raw).decode("ascii")
+            elif payload.get("inline", True):
+                result["inline_omitted"] = "bundle is larger than 4 MB; use the file"
+            return 200, result
+        if path == "/mobile/fabric/graph/import":
+            encoded = payload.get("bundle_base64")
+            if not isinstance(encoded, str) or len(encoded) > 44 * 1024 * 1024:
+                raise ValueError("bundle_base64 is required (max 32 MB)")
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except Exception as exc:
+                raise ValueError("bundle_base64 is not valid base64") from exc
+            summary = await asyncio.to_thread(graph.import_thread, raw)
+            return 200, summary
+        if path == "/mobile/fabric/graph/blob":
+            encoded, mime = payload.get("data_base64"), payload.get("mime") or "application/octet-stream"
+            if not isinstance(encoded, str) or len(encoded) > 12 * 1024 * 1024:
+                raise ValueError("data_base64 is required (max 8 MB)")
+            if not isinstance(mime, str) or len(mime) > 120:
+                raise ValueError("mime must be a short string")
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except Exception as exc:
+                raise ValueError("data_base64 is not valid base64") from exc
+            result = await asyncio.to_thread(graph.store_blob, raw, mime)
+            return 200, result
+        if path == "/mobile/fabric/benchmark":
+            import cardinal_bench as bench
+
+            try:
+                iterations = int(payload.get("iterations", 400))
+                graph_nodes = int(payload.get("graph_nodes", 80))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("iterations and graph_nodes must be integers") from exc
+            iterations = max(20, min(iterations, 3000))
+            graph_nodes = max(10, min(graph_nodes, 300))
+            report = await asyncio.to_thread(bench.collect, iterations, graph_nodes)
+            return 200, report
+        raise KeyError(path)
 
     async def dispatch(self, method, path, payload):
         try:

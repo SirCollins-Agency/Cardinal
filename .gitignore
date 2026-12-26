@@ -80,3 +80,6 @@ for Android/**/*.pt
 /output/
 /node_modules/
 /.playwright-cli/
+
+# Rust build artifacts
+/cardinal-core-rust/target/

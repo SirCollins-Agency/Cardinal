@@ -82,6 +82,7 @@ from agent_workspace.core.models import (  # noqa: E402
     ContentTrust,
     ImagePart,
     Role,
+    ToolCall,
     ToolSpec,
 )
 
@@ -152,6 +153,37 @@ class ContextRecoveryTests(unittest.TestCase):
         self.assertEqual(compaction.recovery, "tools_paused_images_omitted")
         self.assertTrue(request.metadata.get("context_images_omitted"))
         self.assertEqual(request.messages[-1].images, ())
+        self.assertLessEqual(request.metadata["estimated_context_bytes"], 2048)
+
+    def test_tool_heavy_latest_turn_drops_matching_tool_traffic(self):
+        messages = [
+            ChatMessage(role=Role.USER, content="inspect the big file", trust=ContentTrust.TRUSTED),
+            ChatMessage(
+                role=Role.ASSISTANT,
+                content="",
+                trust=ContentTrust.TRUSTED,
+                tool_calls=(
+                    ToolCall(
+                        id="call-1",
+                        name="big_schema_tool",
+                        arguments={"path": "notes.txt"},
+                    ),
+                ),
+            ),
+            ChatMessage(
+                role=Role.TOOL,
+                content="result " * 100_000,
+                tool_call_id="call-1",
+                trust=ContentTrust.UNTRUSTED_DATA,
+            ),
+        ]
+        request, compaction = self._bounded(messages, tools=[_tool()], max_context_bytes=2048)
+        self.assertIsNotNone(compaction)
+        self.assertIn(compaction.recovery, {"latest_message_shortened", "minimal_prompt", "minimal_prompt_over_budget"})
+        self.assertEqual(request.tools, ())
+        self.assertFalse(any(message.tool_calls or message.tool_call_id for message in request.messages))
+        self.assertTrue(all(message.role is not Role.TOOL for message in request.messages))
+        self.assertTrue(any(message.role is Role.USER for message in request.messages))
         self.assertLessEqual(request.metadata["estimated_context_bytes"], 2048)
 
     def test_multi_turn_history_never_raises_context_budget_error(self):

@@ -47,7 +47,7 @@ the release notes for 2.1.0.
 ## Regression tests that *are* run in CI
 
 - Python Cardinal unit tests (CBOR, graph, fabric routing, native bridge, GGUF imports, memory
-  recovery, context-budget recovery): `for Android/tests/test_cardinal_*.py` (53 tests at time of writing).
+  recovery, context-budget recovery): `for Android/tests/test_cardinal_*.py` (54 tests at time of writing).
 - Web localization tests (catalog completeness, English fallback, error localization):
   `node "for Android/tests/web_i18n.test.cjs"`.
 - Rust unit + golden-vector tests including C ABI FFI: `cardinal-core-rust` (`cargo test`).

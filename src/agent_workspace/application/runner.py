@@ -5014,32 +5014,39 @@ def _emergency_context_request(
 
     # 1-2. Keep the whole latest turn, but stop advertising tools (their schemas are
     # often most of a small window), then remove images if they still do not fit.
+    # Tool calls/results cannot be sent without their matching tool definitions, so
+    # tool-heavy turns go straight to the user-message fallback below.
     paused_system = system_with_tools_paused(system_message, paused=bool(tools))
-    for mode, group, images_omitted in (
-        ("tools_paused", latest_group, False),
-        ("tools_paused_images_omitted", list(without_images(latest_group)), True),
-    ):
-        compacted = _compact_latest_group_to_fit(
-            model=model,
-            system_message=paused_system,
-            notice=recovery_notice,
-            latest_group=group,
-            tools=(),
-            max_output_tokens=max_output_tokens,
-            effective_context_bytes=max_context_bytes,
-            reasoning_protocol=reasoning_protocol,
-            request_encoder=request_encoder,
-        )
-        if compacted is not None:
-            visible, size = compacted
-            return finish(
-                paused_system,
-                visible,
-                (),
-                mode,
-                size,
-                images_omitted=images_omitted,
+    has_tool_traffic = any(
+        message.role is Role.TOOL or message.tool_call_id or message.tool_calls
+        for message in latest_group
+    )
+    if not has_tool_traffic:
+        for mode, group, images_omitted in (
+            ("tools_paused", latest_group, False),
+            ("tools_paused_images_omitted", list(without_images(latest_group)), True),
+        ):
+            compacted = _compact_latest_group_to_fit(
+                model=model,
+                system_message=paused_system,
+                notice=recovery_notice,
+                latest_group=group,
+                tools=(),
+                max_output_tokens=max_output_tokens,
+                effective_context_bytes=max_context_bytes,
+                reasoning_protocol=reasoning_protocol,
+                request_encoder=request_encoder,
             )
+            if compacted is not None:
+                visible, size = compacted
+                return finish(
+                    paused_system,
+                    visible,
+                    (),
+                    mode,
+                    size,
+                    images_omitted=images_omitted,
+                )
 
     # 3-4. Keep only the latest user-role messages. Tool traffic needs matching tool
     # definitions and is omitted here; the recovery notice tells the model so.

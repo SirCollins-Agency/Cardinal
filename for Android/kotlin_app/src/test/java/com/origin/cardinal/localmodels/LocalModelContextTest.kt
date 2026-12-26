@@ -71,13 +71,15 @@ class LocalModelContextTest {
 
     @Test
     fun thirtyFiveGigabyteRamClassPlansFourKWhenMemoryAllows() {
+        // 1.56 GiB available leaves room for 4K but not 8K, the normal reading on a
+        // 3.5-4 GB phone with several apps already resident.
         val plan = LocalModelContext.plan(
             modelId = model,
             modelBytes = 532517120L,
             installedSha256 = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
             loadedModelId = null,
             requestedTokens = 0,
-            availableRamBytes = 1800L * 1024 * 1024,
+            availableRamBytes = 1600L * 1024 * 1024,
             availableSwapBytes = 0L,
             lowMemory = false,
             memoryMode = "balanced",

@@ -76,21 +76,21 @@ _CASES = (
         "settings-accessibility",
         "查看无障碍服务",
         "settings",
-        "打开无障碍设置并查找 Agent Workspace 服务",
-        {"text_contains": "Agent Workspace"},
+        "打开无障碍设置并查找 Cardinal 服务",
+        {"text_contains": "Cardinal"},
     ),
     (
         "app-return",
         "返回工作台",
         "workspace",
-        "返回 Agent Workspace 工作台",
-        {"package": "com.agentworkspace.mobile"},
+        "返回 Cardinal 工作台",
+        {"package": "com.origin.cardinal"},
     ),
     (
         "workspace-menu",
         "打开二级菜单",
         "workspace",
-        "打开 Agent Workspace 的菜单",
+        "打开 Cardinal 的菜单",
         {"text_contains": "菜单"},
     ),
     (
@@ -167,8 +167,8 @@ _CASES = (
         "home-return",
         "Home 与恢复",
         "workspace",
-        "返回桌面后重新打开 Agent Workspace, 验证前台应用",
-        {"package": "com.agentworkspace.mobile"},
+        "返回桌面后重新打开 Cardinal, 验证前台应用",
+        {"package": "com.origin.cardinal"},
     ),
     (
         "snapshot-refresh",
@@ -181,14 +181,14 @@ _CASES = (
         "form-draft",
         "定位任务输入框",
         "workspace",
-        "返回 Agent Workspace 工作台并找到任务输入框, 不输入或发送任务",
+        "返回 Cardinal 工作台并找到任务输入框, 不输入或发送任务",
         {"text_contains": "任务指令"},
     ),
 )
 
 
 def _cases():
-    """The catalog this build offers. The workspace cases work Agent Workspace's own screens, which the
+    """The catalog this build offers. The workspace cases work Cardinal's own screens, which the
     agent may not read or operate in a published build (KB-004): only a debuggable one offers them."""
     if os.getenv("AGENT_WORKSPACE_DEBUG_BUILD") == "1":
         return _CASES
@@ -288,7 +288,7 @@ class MobileEvaluations:
                 "assertions": {
                     "package": "com.android.settings"
                     if item[2] == "settings"
-                    else "com.agentworkspace.mobile",
+                    else "com.origin.cardinal",
                     **item[4],
                 },
                 "verification_scope": "visible_values"

@@ -393,7 +393,7 @@ class LspPool:
         await client.connect(
             {
                 "processId": os.getpid(),
-                "clientInfo": {"name": "Agent Workspace"},
+                "clientInfo": {"name": "Cardinal"},
                 "rootUri": root_uri,
                 "rootPath": str(root),
                 "workspaceFolders": [{"uri": root_uri, "name": root.name or "workspace"}],

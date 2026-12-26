@@ -61,7 +61,7 @@ def build() -> dict:
                                           for skill in skills]}
     (DIST / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{tag}: {len(skills)} skills, {archive.stat().st_size} bytes -> {DIST}")
-    return {"tag": tag, "version": version, "name": manifest.get("name", "Agent Workspace 官方技能")}
+    return {"tag": tag, "version": version, "name": manifest.get("name", "Cardinal 官方技能")}
 
 
 def _gh(*arguments: str) -> str:

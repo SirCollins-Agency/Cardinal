@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" width="900" height="760">
+  <title>Cardinal lockup</title>
+  <g transform="translate(250 40) scale(0.4)">
+  
+  <defs>
+    <linearGradient id="cardinalRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF5260"/><stop offset=".48" stop-color="#ED263E"/><stop offset="1" stop-color="#A80D2A"/>
+    </linearGradient>
+    <linearGradient id="featherPurple" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5944FF"/><stop offset=".5" stop-color="#4822D9"/><stop offset="1" stop-color="#190B65"/>
+    </linearGradient>
+    <linearGradient id="featherViolet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7548FF"/><stop offset="1" stop-color="#3210A5"/>
+    </linearGradient>
+    <linearGradient id="bodyC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#36F4E8"/><stop offset=".35" stop-color="#00C9CE"/><stop offset=".72" stop-color="#087D88"/><stop offset="1" stop-color="#06434D"/>
+    </linearGradient>
+    <linearGradient id="bodyInner" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#063C43"/><stop offset=".45" stop-color="#11C7C8"/><stop offset=".78" stop-color="#24E4DC"/><stop offset="1" stop-color="#087D8B"/>
+    </linearGradient>
+    <linearGradient id="beakGradient" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F1D99B"/><stop offset=".45" stop-color="#77CDAA"/><stop offset="1" stop-color="#008F88"/>
+    </linearGradient>
+    <linearGradient id="highlight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".65"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g id="cardinal-crest">
+    <path fill="url(#cardinalRed)" d="M285 75 C330 145 405 204 495 240 C580 275 677 277 755 321 C813 354 850 408 875 465 C815 425 752 403 683 385 C593 361 494 365 414 335 C337 306 297 229 285 75 Z"/>
+    <path fill="url(#highlight)" opacity=".32" d="M285 75 C382 195 488 237 614 267 C721 291 813 341 875 465 C830 380 758 341 666 321 C503 289 374 244 285 75 Z"/>
+  </g>
+  <g id="cardinal-feathers">
+    <path fill="url(#featherPurple)" d="M185 250 C270 315 374 355 495 373 C564 383 629 394 680 426 C613 408 539 430 470 451 C369 480 267 441 185 250 Z"/>
+    <path fill="url(#featherViolet)" d="M225 405 C298 448 365 459 432 454 C393 492 346 530 303 508 C268 492 244 454 225 405 Z"/>
+    <path fill="none" stroke="#9278FF" stroke-width="5" opacity=".35" d="M185 250 C315 349 471 366 650 413"/>
+  </g>
+  <g id="cardinal-eye">
+    <path fill="#FFFFFF" d="M716 399 C745 403 778 422 814 453 C785 471 757 468 738 449 C726 435 720 417 716 399 Z"/>
+  </g>
+  <g id="cardinal-beak">
+    <path fill="url(#beakGradient)" d="M875 465 C924 492 963 518 995 542 C936 536 868 550 817 580 C836 539 856 498 875 465 Z"/>
+    <path fill="#ED4739" opacity=".8" d="M875 503 C895 499 912 502 930 510 C908 509 889 515 870 522 Z"/>
+  </g>
+  <g id="cardinal-body">
+    <path fill="url(#bodyC)" d="M755 461 C715 390 651 371 573 395 C477 424 396 497 359 591 C314 706 374 828 475 887 C565 940 680 943 785 915 C690 958 563 974 454 940 C332 902 249 805 249 682 C249 550 340 442 465 391 C598 337 714 357 755 461 Z"/>
+    <path fill="url(#bodyInner)" d="M755 461 C716 413 662 403 599 416 C502 437 426 511 397 600 C370 683 400 764 460 820 C523 880 628 888 728 848 C773 830 812 800 849 767 L962 767 C906 833 817 884 723 910 C598 945 474 910 397 832 C323 757 306 647 348 548 C395 439 507 368 622 366 C692 364 740 402 755 461 Z"/>
+    <path fill="none" stroke="#36E9E1" stroke-width="5" opacity=".7" d="M359 591 C321 722 392 861 518 908 C598 939 695 940 785 915"/>
+    <path fill="none" stroke="url(#highlight)" stroke-width="9" stroke-linecap="round" opacity=".5" d="M348 548 C395 439 507 368 622 366 C692 364 740 402 755 461"/>
+  </g>
+</g>
+  <g transform="translate(100 400) scale(0.8 0.6666666666666666)">
+  
+  <g fill="none" stroke="#F4F7FB" stroke-width="13" stroke-linecap="square" stroke-linejoin="miter">
+    <!-- C -->
+    <path d="M120 32 A52 52 0 1 0 120 118"/>
+    <!-- A -->
+    <path d="M188 130 L232 20 L276 130 M203 94 H261"/>
+    <!-- R -->
+    <path d="M319 130 V20 H357 A31 31 0 0 1 357 82 H319 M350 82 L381 130"/>
+    <!-- D -->
+    <path d="M416 20 H450 A55 55 0 0 1 450 130 H416 Z"/>
+    <!-- I -->
+    <path d="M517 20 V130"/>
+    <!-- N -->
+    <path d="M568 130 V20 L637 130 V20"/>
+    <!-- A -->
+    <path d="M690 130 L734 20 L778 130 M705 94 H763"/>
+    <!-- L -->
+    <path d="M820 20 V130 H878"/>
+  </g>
+</g>
+  <text x="450.0" y="690" text-anchor="middle" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="24" letter-spacing="7" fill="#A9B7C9">UNIVERSAL • AGENTIC • TRUSTWORTHY</text>
+</svg>

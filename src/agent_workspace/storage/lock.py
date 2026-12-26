@@ -22,7 +22,7 @@ class ProcessWriteLock:
         self,
         path: str | Path,
         *,
-        busy_message: str = "another Agent Workspace writer is running",
+        busy_message: str = "another Cardinal writer is running",
     ) -> None:
         self.path = Path(path)
         self.busy_message = busy_message
@@ -140,7 +140,7 @@ class ProcessWriteLockGroup:
         self,
         path: str | Path,
         *,
-        busy_message: str = "another Agent Workspace writer is running",
+        busy_message: str = "another Cardinal writer is running",
     ) -> ProcessWriteLockLease:
         return ProcessWriteLockLease(self, path, busy_message=busy_message)
 
@@ -246,7 +246,7 @@ class ProcessWriteLockLease(ProcessWriteLock):
         group: ProcessWriteLockGroup,
         path: str | Path,
         *,
-        busy_message: str = "another Agent Workspace writer is running",
+        busy_message: str = "another Cardinal writer is running",
     ) -> None:
         super().__init__(Path(path).expanduser().resolve(), busy_message=busy_message)
         self._group = group

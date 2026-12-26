@@ -25,7 +25,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-RULE_NAME = "Agent Workspace phone connection"
+RULE_NAME = "Cardinal phone connection"
 _CHECK_SECONDS = 600.0
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _REMOTE_ADDRESSES = (

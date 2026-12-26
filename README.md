@@ -1,29 +1,53 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-# Agent Workspace for Android
-
-> Desktop app: [agent-workspace-desktop](https://github.com/WhitePepperLambSoup/agent-workspace-desktop) (Windows). Paired with it, the phone and the computer hand tasks to each other, send files and continue each other's conversations; see [Working with your computer](#working-with-your-computer).
-
-An AI agent that runs on your Android phone. It plans and carries out multi-step tasks with real tools — files, PDFs, web search, an optional Linux toolchain and Android system actions — and, with the accessibility service turned on, operates other apps on the phone when you ask it to. It uses a cloud model you choose, Ollama on a computer in your local network, or a model that runs entirely on the phone. Everything is packaged in one APK; no Termux or root is needed.
-
 <p align="center">
-  <img src="docs/screenshots/home-en.png" width="250" alt="A new conversation: the greeting, the 3D studio behind it">
-  <img src="docs/screenshots/chat-tools-en.png" width="250" alt="Tool calls in a conversation">
-  <img src="docs/screenshots/phone-done-en.png" width="250" alt="The Operate phone window over the Clock app">
+  <img src="Cardinal%20Brand%20Kit/png/cardinal-lockup-horizontal-no-tagline.png" width="560" alt="Cardinal — Universal • Agentic • Trustworthy">
 </p>
 
-## Download
+<h1 align="center">Cardinal — The Universal Adaptive Agent</h1>
+<p align="center"><strong>Your device. Your model. Your rules.</strong><br><em>Consider it handled — then show the proof.</em></p>
 
-Get `AgentWorkspace_2.9.0_android.apk` from [Releases](https://github.com/WhitePepperLambSoup/agent-workspace-android/releases) and install it. The release notes list its SHA-256. Later versions can be installed from inside the app: it checks at every start and about every 12 hours, and you can check yourself under Menu → About and updates, or "Updates" on the loading screen. Changes in each version are listed in the [CHANGELOG](CHANGELOG.md).
+<p align="center">
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Cardinal%201.0.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a and x86_64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
+</p>
 
-- Android 8.0 (API 26) or newer, 64-bit ARM (`arm64-v8a`) or `x86_64`; phones running a 32-bit-only system cannot install it.
-- The interface is shown by the system's Android System WebView, which must be Chromium 80 or newer. If WebView is disabled, missing or too old, the app explains why and links to the app store to update it.
-- Works on Android 15+ devices with 16 KB memory pages, foldables, split screen and external keyboards, and keeps its own colours under system or vendor "force dark" modes.
-- About 76 MB to install. Local models and the offline speech model are optional downloads inside the app.
+Cardinal turns an Android 8.0+ phone (4 GB RAM class and up) into a private, local-first agent workspace. It plans and carries out multi-step tasks with real tools — files, PDFs, web, an optional Linux toolchain and Android system actions — and, with the accessibility service enabled, operates other apps when you ask. Models are interchangeable cartridges: cloud APIs you choose, Ollama/LocalAI on your LAN, or on-device GGUF models through llama.cpp. Everything ships in one APK; no Termux or root is needed.
 
-2.9.0 fixes the problems a full code review found in the phone-control guards, privacy, permissions, backup and restore, and stability; replies appear as they are written, and the database format changes, so the app cannot go back to an older version after the update. 2.8.0 adds task replay, a studio widget for the home screen, recording a shortcut by showing it once, and turning an answer into a scheduled task; a running task shows its plan and the time taken, and the commands the AI runs can no longer reach the app's own data. 2.7.2 fixes turning and zooming the studio shown in full. 2.7.1 keeps the studio backdrop looking the same while scrolling and at rest, draws it more smoothly while the AI walks, and adds a studio button to the header. 2.7.0 has a quieter look and a new icon. Under liquid glass the conversation sits over its 3D studio, where what the AI does follows the task; around the studio a campus shows the knowledge bases, the workspace's files, the scheduled tasks and the paired computers.
+**Cardinal 1.0.0** is the first Cardinal-branded release (`com.origin.cardinal`, signed and distributed from this repository). It is built on the mature Android agent runtime inherited from [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) (Apache-2.0), rebranded with a new app ID and signing identity, and extended with the Cardinal **Intelligence Fabric** — canonical CBOR envelopes, an explainable model router, a local event-sourced context graph, a Rust core crate, and an evidence-first benchmark harness. See [What is new in Cardinal 1.0.0](#what-is-new-in-cardinal-100) and [docs/](docs/README.md).
 
-## Features
+## Download APK
+
+<p align="center">
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20Download%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="Download Cardinal-android.apk"></a>
+</p>
+
+Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)) and install `Cardinal-android.apk`. The release notes publish the APK's SHA-256 and GitHub also exposes the asset's digest. Cardinal 1.0.0 uses its own package (`com.origin.cardinal`) and fresh signing key, so it installs side by side with — and does not upgrade — upstream Agent Workspace builds.
+
+- **Requirements:** Android 8.0 (API 26) or newer, 64-bit ARM (`arm64-v8a`, preferred) or `x86_64`, 4 GB+ RAM class. 32-bit-only phones cannot install it.
+- **Interface:** rendered by the system Android System WebView (Chromium 80+). If WebView is missing or too old, Cardinal explains why and links to the store.
+- **Size:** single base APK (no multi-GB weights bundled). On-device GGUF models, the offline speech model and the optional Linux toolchain are verified on-demand downloads inside the app.
+- **Updates:** the in-app updater checks this repository's releases at start and about every 12 hours; it verifies the release SHA-256 and requires a newer version with a matching signing identity before offering installation.
+- **Verification status:** the APK is built and signed by GitHub Actions on this repository; see [Release verification](docs/RELEASE.md). Device-dependent benchmark and accessibility claims are tracked honestly in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); no emulator or physical-device result is presented as a device result.
+
+## What is new in Cardinal 1.0.0
+
+- **Brand and identity:** Cardinal emblem (cardinal bird + flowing C body), custom wordmark, adaptive launcher icon with monochrome layer, and the `UNIVERSAL • AGENTIC • TRUSTWORTHY` lockup system. Sources and usage rules are in [Cardinal%20Brand%20Kit/](Cardinal%20Brand%20Kit/README.md).
+- **Clean application identity:** app ID `com.origin.cardinal`, Kotlin/AIDL/JNI namespaces migrated from `com.agentworkspace.mobile`, app label **Cardinal**, and repository links pointed at `SirCollins-Agency/Cardinal`.
+- **Intelligence Fabric v1** (`for Android/cardinal_fabric.py`, `cardinal_graph.py`, `cardinal_cbor.py`):
+  - model-agnostic capability registry combining the verified on-device catalog with provider lanes (on-device GGUF via llama.cpp, LAN Ollama, LAN LocalAI / OpenAI-compatible, cloud opt-in) and candidate-model licensing metadata;
+  - explainable, constraint-aware routing (`privacy`, `network`, `role`, available RAM, installed models) that returns a decision with explicit reasons and records it in a hash-chained audit trail;
+  - event-sourced typed context graph in SQLite with canonical CBOR records, provenance/taint labels, TTL, content-addressed blobs, deterministic query and portable `.cardinal-thread` export;
+  - authenticated gateway routes under `/mobile/fabric/*` and an OpenAI-compatible loopback translation layer.
+- **Canonical CBOR everywhere it matters** (RFC 8949 deterministic encoding): internal trust envelopes, graph events, audit records and export bundles are CBOR; JSON remains the edge format for models, MCP and UI.
+- **Pragmatic graph engineering:** SQLite is the event log and truth; typed nodes/edges are materialized projections; graph memory is queryable, forgettable and exportable; no heavy graph database, no hidden memory. See [docs/GRAPH.md](docs/GRAPH.md).
+- **Rust shared core** (`cardinal-core-rust/`): dependency-free Rust implementation of canonical CBOR, CDDL subset validation, trust-envelope/audit hashing, graph validation and routing policy, with cross-language test vectors matching Python.
+- **Evidence harness:** reproducible benchmark protocol and machine-readable report (`for Android/cardinal_bench.py`) with explicit `simulated` vs `on-device` evidence labels and null results where no device was available.
+- **Release engineering:** signed APK build, signature verification, SHA-256 publication, and a stable `Cardinal-android.apk` release asset consumed by the in-app updater and the README button.
+
+## Feature highlights
 
 ### Conversations and multi-step tasks
 
@@ -215,7 +239,7 @@ The phone and the computer need to be on the same network, or both on Tailscale.
 2. The first start asks you to pick a model: enter an API key for a cloud provider, or download a model that runs on the phone (the app switches to it when the download is done). You can change it later under the menu (⋯) → **Provider & API settings** or **Local models**. For Ollama on a computer in your network, see [above](#ollama-on-your-local-network).
 3. Type a task, or tap one of the quick tasks. Tap the model chip under the input to switch the model and set the reasoning effort; the shield sets the execution mode (green: workspace, yellow: YOLO, red: full access).
 4. While the task runs, type to add instructions, or tap stop. Generated files appear under the reply.
-5. For phone control, turn on the app's accessibility service in system settings, then turn on the floating bubble under Menu → **Global entry**. If after an update or a crash accessibility is switched on but does nothing, the Device & tools page says so; turn it off and on again in system settings. On a phone where you ran `adb shell pm grant com.agentworkspace.mobile android.permission.WRITE_SECURE_SETTINGS`, one tap there restarts it.
+5. For phone control, turn on the app's accessibility service in system settings, then turn on the floating bubble under Menu → **Global entry**. If after an update or a crash accessibility is switched on but does nothing, the Device & tools page says so; turn it off and on again in system settings. On a phone where you ran `adb shell pm grant com.origin.cardinal android.permission.WRITE_SECURE_SETTINGS`, one tap there restarts it.
 
 ## Tech Stack
 
@@ -234,8 +258,8 @@ The phone and the computer need to be on the same network, or both on Tailscale.
 Prerequisites: JDK 17, Python 3.12, [uv](https://docs.astral.sh/uv/), Android SDK 36 with NDK 27.3.13750724 and CMake 3.22.1.
 
 ```bash
-git clone https://github.com/WhitePepperLambSoup/agent-workspace-android.git
-cd agent-workspace-android
+git clone https://github.com/SirCollins-Agency/Cardinal.git
+cd Cardinal
 uv sync --frozen --python 3.12.10
 
 # Download and verify pinned inputs (llama.cpp source, launchers, licences) and package app assets
@@ -253,7 +277,7 @@ A signed release needs your own keystore in four environment variables — `AGEN
 ## Directory Layout
 
 ```
-agent-workspace-android/
+Cardinal/
 ├── for Android/
 │   ├── kotlin_app/          Android project: WebView host, native bridges, accessibility, JNI llama.cpp
 │   ├── web_companion/       App interface (HTML/CSS/JS), copied into the APK at build time
@@ -261,6 +285,9 @@ agent-workspace-android/
 │   ├── skills/              Official skills
 │   ├── training/            Fine-tuning source and frozen synthetic datasets (no weights)
 │   └── docs/                Design notes, plans and reviews
+├── cardinal-core-rust/      Dependency-free Rust core (CBOR, audit, graph, routing policy)
+├── docs/                    Cardinal architecture, fabric, CBOR, graph and release docs
+├── Cardinal Brand Kit/      Logo, wordmark, lockups and app icon sources
 ├── src/agent_workspace/     Shared agent engine (runner, tools, providers, storage)
 └── docs/screenshots/        Images used in this README
 ```

@@ -1,4 +1,4 @@
-/* Agent Workspace — Android WebView UI.
+/* Cardinal — Android WebView UI.
    One token set per theme; components only reference tokens. No color-mix(), so
    older system WebViews (API 26+) render the same colors. */
 

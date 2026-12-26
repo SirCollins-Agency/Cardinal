@@ -51,7 +51,7 @@ def _bridge() -> Any:
     if _bridge_class is None:
         from java import jclass
 
-        _bridge_class = jclass("com.agentworkspace.mobile.voice.AudioTranscriber")
+        _bridge_class = jclass("com.origin.cardinal.voice.AudioTranscriber")
     return _bridge_class
 
 

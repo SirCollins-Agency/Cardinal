@@ -336,7 +336,7 @@ def _crypt_data(data: bytes, *, entropy: bytes, protect: bool) -> bytes:
         description_argument: object = None if protect else ctypes.byref(description)
         if not operation(
             ctypes.byref(input_blob),
-            "Agent Workspace file checkpoint" if protect else description_argument,
+            "Cardinal file checkpoint" if protect else description_argument,
             ctypes.byref(entropy_blob),
             None,
             None,

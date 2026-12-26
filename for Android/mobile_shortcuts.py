@@ -34,7 +34,7 @@ _last_run: dict[str, Any] | None = None
 def _bridge():
     from java import jclass  # type: ignore[import-not-found]
 
-    return jclass("com.agentworkspace.mobile.automation.AndroidSystemBridge")
+    return jclass("com.origin.cardinal.automation.AndroidSystemBridge")
 
 
 def available() -> bool:

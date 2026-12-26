@@ -26,7 +26,7 @@ _CONSOLE_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Workspace Console</title>
+<title>Cardinal Console</title>
 <style>
 body{font:15px system-ui,sans-serif;margin:2rem;background:#111;color:#eee}
 button,input{padding:.5rem .8rem;font:inherit}
@@ -36,7 +36,7 @@ button,input{padding:.5rem .8rem;font:inherit}
 </style>
 </head>
 <body>
-<h1>Agent Workspace Console</h1>
+<h1>Cardinal Console</h1>
 <input id="token" type="password" placeholder="Bearer token" style="width:22rem">
 <button id="load">Load sessions</button>
 <button id="health">Health</button>

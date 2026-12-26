@@ -270,7 +270,7 @@
       ? (stalled ? t("重新启用无障碍") : t("打开无障碍服务"))
       : (stalled ? t("去系统设置里重新打开") : t("去系统设置里打开"));
     $("accessibilityRepairHint").textContent = stalled
-      ? (android.can_repair ? t("系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）。点下面关掉再打开。") : t("系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）。在系统设置里把 Agent Workspace 关掉再打开即可。"))
+      ? (android.can_repair ? t("系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）。点下面关掉再打开。") : t("系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）。在系统设置里把 Cardinal 关掉再打开即可。"))
       : (android.can_repair ? t("无障碍服务没开，点下面直接打开。") : t("无障碍服务没开，手机操作需要它。"));
     $("btnTakeover").disabled = typeof native?.requestSystemTakeover !== "function";
     $("doctorTools").replaceChildren();
@@ -345,7 +345,7 @@
   window.addEventListener("agent-calendar-access-changed", calendarAccess);
   // GPU compatibility report (Diagnostics): what people send in for the table of GPUs the local
   // model runs on. Made on request: reading the GPU may start the engine's GPU check.
-  const gpuIssuesUrl = "https://github.com/WhitePepperLambSoup/agent-workspace-android/issues";
+  const gpuIssuesUrl = "https://github.com/SirCollins-Agency/Cardinal/issues";
   let gpuReportText = "";
   // Short forms of acceleratorText for the report's table.
   const gpuReportStates = {
@@ -390,7 +390,7 @@
     ]);
     // Plain English keys, so reports in any language read the same.
     gpuReportText = [
-      "Agent Workspace GPU report",
+      "Cardinal GPU report",
       `App: ${version || "?"}`, `Phone: ${phone || "?"}`, `SoC: ${device.soc || "?"}`, `System: ${android} · ${device.abi || "?"}`,
       `OpenCL GPU: ${[gpu.gpu_description, gpu.gpu_version].filter(Boolean).join(" · ") || "none"}`, `WebGL renderer: ${renderer || "?"}`,
       `GPU state: ${gpu.gpu_state || "?"} · mode ${gpu.mode || "?"} · library ${gpu.library || "?"} · CPU build ${value.cpu_build || "?"}`,
@@ -1784,7 +1784,7 @@
   async function acceptHandoff(host, autonomy, found, place = "computer") {
     const confirmed = {};
     if (broadAutonomy.has(autonomy)) {
-      if (!has(host, "autonomy_ack")) throw new Error(t("电脑上的版本还不接受交到这类对话的任务，请先更新电脑上的 Agent Workspace"));
+      if (!has(host, "autonomy_ack")) throw new Error(t("电脑上的版本还不接受交到这类对话的任务，请先更新电脑上的 Cardinal"));
       if (!allowed(host, "broad_autonomy")) throw new Error(t("电脑还没允许这台手机往自动批准的对话交任务；在电脑的「手机连接」里给这台手机勾上这项权限"));
       const choice = await choose(t("电脑会直接执行"),
         t("电脑上这个对话设为「{0}」：交过去的任务里，运行命令、修改和删除文件、联网等操作都会直接在电脑上执行，不会再询问任何人。拿到这台手机配对令牌的人也能这样做。\n确定要交给它吗？", autonomyNames[autonomy]),
@@ -2439,7 +2439,7 @@
   }
   function addWorkflowStep(seed = null) {
     if ($("workflowStepEditor").children.length >= 100) throw new Error(t("流程最多 100 步"));
-    const value = seed || { step_id: `step-${++stepSequence}-${Date.now()}`, action: "launch_app", package_name: "com.android.settings", preconditions: { package: "com.agentworkspace.mobile" }, postconditions: { package: "com.android.settings" }, timeout_ms: 5000, max_retries: 0 };
+    const value = seed || { step_id: `step-${++stepSequence}-${Date.now()}`, action: "launch_app", package_name: "com.android.settings", preconditions: { package: "com.origin.cardinal" }, postconditions: { package: "com.android.settings" }, timeout_ms: 5000, max_retries: 0 };
     const card = document.createElement("fieldset"); card.className = "workflow-step"; card._seed = value;
     const legend = document.createElement("legend"); legend.textContent = value.step_id; card.append(legend);
     function field(name, label, initial = "", choices = null) {
@@ -3017,7 +3017,7 @@
     catch (error) { $("notificationRulesToggle").checked = !enabled; throw error; }
     if (enabled && !nativeResult("getNotificationAccess").granted) {
       native.openNotificationAccessSettings();
-      status("notificationRulesStatus", t("请在系统设置里允许 Agent Workspace 读取通知，返回后规则就会生效"));
+      status("notificationRulesStatus", t("请在系统设置里允许 Cardinal 读取通知，返回后规则就会生效"));
     }
   }, "notificationRulesStatus");
   on("btnNotificationAccess", "click", () => { native?.openNotificationAccessSettings?.(); }, "notificationRulesStatus");
@@ -3064,7 +3064,7 @@
     const result = nativeResult("setFloatingBall", $("floatingBallToggle").checked);
     if (result.permission_required) {
       ballPermissionAsked = true;
-      status("globalEntryStatus", t("请在打开的列表里找到 Agent Workspace，允许它“显示在其他应用上层”，返回后悬浮球就会出现"));
+      status("globalEntryStatus", t("请在打开的列表里找到 Cardinal，允许它“显示在其他应用上层”，返回后悬浮球就会出现"));
     } else await globalEntry();
   }, "globalEntryStatus");
   on("btnAddQuickTile", "click", () => { nativeResult("requestQuickSettingsTile"); }, "globalEntryStatus");
@@ -3119,7 +3119,7 @@
   on("btnRepairAccessibility", "click", async () => {
     let result = {};
     try { result = JSON.parse(native?.repairAccessibility?.() || "{}"); } catch {}
-    if (!result.ok) { status("doctorStatus", result.opened_settings ? t("在列表里找到 Agent Workspace，关掉再打开") : t("操作失败"), !result.opened_settings); return; }
+    if (!result.ok) { status("doctorStatus", result.opened_settings ? t("在列表里找到 Cardinal，关掉再打开") : t("操作失败"), !result.opened_settings); return; }
     status("doctorStatus", t("已重新启用，正在确认…"));
     await new Promise((resolve) => setTimeout(resolve, 2500));
     if (!closed) await doctor();

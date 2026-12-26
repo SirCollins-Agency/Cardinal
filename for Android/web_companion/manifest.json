@@ -1,5 +1,5 @@
 {
-  "name": "Agent Workspace Mobile",
+  "name": "Cardinal Mobile",
   "short_name": "Agent",
   "description": "Local-first coding agent running on Android",
   "start_url": "/console",

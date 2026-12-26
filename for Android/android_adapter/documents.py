@@ -50,7 +50,7 @@ _PNG = b"\x89PNG\r\n\x1a\n"
 def _bridge() -> Any:
     from java import jclass  # type: ignore[import-not-found]
 
-    return jclass("com.agentworkspace.mobile.documents.AndroidDocumentBridge")
+    return jclass("com.origin.cardinal.documents.AndroidDocumentBridge")
 
 
 def _response(raw: Any) -> dict[str, Any]:

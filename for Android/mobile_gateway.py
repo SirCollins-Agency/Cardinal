@@ -474,7 +474,7 @@ class _Handler(BaseHTTPRequestHandler):
             ):
                 self._reply(401, {"error": "unauthorized"})
                 return
-            body = (self._api.console_html or "<html><body>Agent Workspace</body></html>").encode(
+            body = (self._api.console_html or "<html><body>Cardinal</body></html>").encode(
                 "utf-8"
             )
             self.send_response(200)

@@ -62,7 +62,7 @@ def _phone_not_ready() -> str | None:
     try:
         from java import jclass  # type: ignore[import-not-found]
 
-        answer = json.loads(str(jclass("com.agentworkspace.mobile.automation.AndroidSystemBridge").prepareUnattended()))
+        answer = json.loads(str(jclass("com.origin.cardinal.automation.AndroidSystemBridge").prepareUnattended()))
     except Exception:  # pragma: no cover - only on the phone
         return "the phone's controls are unavailable"
     return None if answer.get("ok") else str(answer.get("reason") or "the phone is not ready")

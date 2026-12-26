@@ -77,7 +77,7 @@
         android:requestLegacyExternalStorage="true"
         android:extractNativeLibs="true"
         android:icon="@drawable/ic_launcher"
-        android:label="Agent Workspace"
+        android:label="Cardinal"
         android:roundIcon="@drawable/ic_launcher_round"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -177,7 +177,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
-                <action android:name="com.agentworkspace.mobile.action.RUN_TASK" />
+                <action android:name="com.origin.cardinal.action.RUN_TASK" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
@@ -299,14 +299,14 @@
             android:name=".entry.ScreenAskActivity"
             android:exported="false"
             android:theme="@style/Theme.AgentWorkspace.ScreenAsk"
-            android:taskAffinity="com.agentworkspace.mobile.screenask"
+            android:taskAffinity="com.origin.cardinal.screenask"
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode" />
         <activity
             android:name=".entry.VoiceNoteActivity"
             android:exported="false"
             android:theme="@style/Theme.AgentWorkspace.ScreenAsk"
-            android:taskAffinity="com.agentworkspace.mobile.voicenote"
+            android:taskAffinity="com.origin.cardinal.voicenote"
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode" />
         <service

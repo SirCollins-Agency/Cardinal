@@ -40,7 +40,7 @@ from typing import Any
 # released there under skills-vX.Y.Z tags (the app's own releases are vX.Y.Z). The Skills page
 # offers only these for download; packs from anywhere else can be imported by hand and are marked
 # as such. A skills release carries the pack (*.skillpack.zip) and catalog.json describing it.
-OFFICIAL_REPO = "WhitePepperLambSoup/agent-workspace-android"
+OFFICIAL_REPO = "SirCollins-Agency/Cardinal"
 OFFICIAL_TAG_PREFIX = "skills-v"
 OFFICIAL_PACK_ID = "agent-workspace-official"
 # The official pack shipped inside the app (package_apk_assets.py), installed on first start and
@@ -62,7 +62,7 @@ CATALOG_BYTES = 6 * 1024
 MANIFEST = "skill-pack.json"
 _STAGING_SECONDS = 3600
 _HTTP_TIMEOUT = 30
-_USER_AGENT = "AgentWorkspace-Android-Skills"
+_USER_AGENT = "Cardinal-Android-Skills"
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")
 _TOKEN = re.compile(r"[0-9a-f]{32}\Z")
 _GITHUB = re.compile(
@@ -624,7 +624,7 @@ class SkillStore:
         data, record = fetch_github({"owner": owner, "repo": repo, "tag": release["version"]})
         if record.get("channel") != "release" or not record.get("asset"):
             raise SkillError("the official skills have no release yet")
-        preview = self._stage(data, record, name_hint="Agent Workspace 官方技能")
+        preview = self._stage(data, record, name_hint="Cardinal 官方技能")
         installed = self.install(preview["token"])
         self.official(refresh=True)
         return installed

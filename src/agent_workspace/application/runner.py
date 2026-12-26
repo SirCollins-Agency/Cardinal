@@ -3395,7 +3395,7 @@ class AgentRunner:
         ``platform`` (None for none named) and ``sandbox=False`` when it has no run_sandbox, so
         the prompt neither places it on Windows nor sends it to tools it does not have."""
         persona = (
-            "You are Agent Workspace, a local-first agent for coding, research, and "
+            "You are Cardinal, a local-first agent for coding, research, and "
             "structured tasks" + (f" on {platform}." if platform else ".")
         )
         full_access = (

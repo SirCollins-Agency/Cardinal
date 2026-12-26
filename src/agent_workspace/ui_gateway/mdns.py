@@ -38,7 +38,7 @@ def txt_record(
 
 def instance_label(name: str) -> str:
     """The computer's name as one DNS label: no dots, at most 63 bytes."""
-    label = " ".join(name.replace(".", " ").split()) or "Agent Workspace"
+    label = " ".join(name.replace(".", " ").split()) or "Cardinal"
     while len(label.encode("utf-8")) > 63:
         label = label[:-1]
     return label

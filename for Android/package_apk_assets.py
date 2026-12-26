@@ -160,7 +160,7 @@ def main() -> None:
         parser.error("the Termux runtime was removed; the app runs Python through Chaquopy (--runtime chaquopy)")
 
     print("=" * 65)
-    print("      Agent Workspace for Android: APK 资源打包流程开始")
+    print("      Cardinal for Android: APK 资源打包流程开始")
     print("=" * 65)
 
     if args.clean and ASSETS_DIR.exists():

@@ -194,9 +194,9 @@ def _runs_between(paragraph: Paragraph, start: int, end: int) -> list[Piece]:
 class Revisions:
     """Tracked changes and comments made to one document."""
 
-    def __init__(self, package: Package, author: str = "Agent Workspace") -> None:
+    def __init__(self, package: Package, author: str = "Cardinal") -> None:
         self.package = package
-        self.author = author[:60] or "Agent Workspace"
+        self.author = author[:60] or "Cardinal"
         self.date = datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
         self._next_id = self._highest_id() + 1
         self._comments: list[tuple[int, str]] = []

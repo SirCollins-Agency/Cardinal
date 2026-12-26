@@ -1,0 +1,20 @@
+Cardinal
+Copyright 2026 SirCollins-Agency and Cardinal contributors
+
+Cardinal for Android is a rebranded and extended derivative of Agent Workspace for Android 2.9.0
+(https://github.com/WhitePepperLambSoup/agent-workspace-android), Copyright its upstream
+contributors, licensed under the Apache License, Version 2.0. The original engine and Android
+runtime are preserved under the `src/agent_workspace/` and `for Android/` directories with their
+original licence headers; Cardinal adds its own package identity (`com.origin.cardinal`), brand
+assets, Intelligence Fabric modules (`cardinal_*.py`, `cardinal-core-rust/`), documentation and
+release engineering.
+
+Cardinal is distributed under the Apache License, Version 2.0 (see `LICENSE`). The upstream
+Android third-party component, model and source-code notices are retained in
+`for Android/THIRD_PARTY_NOTICES.md` and the `licences/` directories. No model weights are
+bundled in the APK; optional models are downloaded by the user from the sources listed in the
+app catalog and candidate manifest, under their respective licences.
+
+Cardinal brand assets in `Cardinal Brand Kit/` (symbol, wordmark, lockups, palette and app icon
+exports) were created for this project. The Apache-2.0 licence covers the source code; the
+Cardinal name and emblem identify this project and its official releases.

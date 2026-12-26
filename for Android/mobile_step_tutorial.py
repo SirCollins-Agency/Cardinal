@@ -159,7 +159,7 @@ def _chosen(task_id: str, frames: Any) -> list[dict[str, Any]]:
 def _render_native(spec: dict[str, Any]) -> dict[str, Any]:
     from java import jclass
 
-    return json.loads(str(jclass("com.agentworkspace.mobile.documents.StepTutorial").render(json.dumps(spec, ensure_ascii=False))))
+    return json.loads(str(jclass("com.origin.cardinal.documents.StepTutorial").render(json.dumps(spec, ensure_ascii=False))))
 
 
 async def export_tutorial(

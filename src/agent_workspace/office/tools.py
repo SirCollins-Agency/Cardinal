@@ -500,7 +500,7 @@ class WordDocumentTool(_OfficeTool):
 
         def work() -> tuple[bytes, list[dict[str, Any]]]:
             package = open_docx(data)
-            revisions = Revisions(package, str(arguments.get("author") or "Agent Workspace"))
+            revisions = Revisions(package, str(arguments.get("author") or "Cardinal"))
             results = []
             for edit in arguments["edits"]:
                 spans = locate(

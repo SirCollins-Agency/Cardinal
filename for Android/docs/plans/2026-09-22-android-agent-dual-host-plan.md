@@ -65,18 +65,18 @@
 
 ### Kotlin files
 
-- Create `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/RuntimeState.kt`.
-- Create `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/ProcessSupervisor.kt`.
-- Create `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/WakeLockController.kt`.
-- Create `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/NotificationController.kt`.
-- Create `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/BootstrapManifest.kt`.
-- Create `for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/embedded/ProcessSupervisorTest.kt`.
-- Create `for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/embedded/WakeLockControllerTest.kt`.
-- Create `for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/embedded/TermuxBootstrapTest.kt`.
-- Create `for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/bridge/BridgePolicyTest.kt`.
-- Create `for Android/kotlin_app/src/androidTest/kotlin/com/agentworkspace/mobile/AndroidLifecycleTest.kt`.
-- Create: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/BridgePolicy.kt`.
-- Modify: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxDaemonService.kt`, `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxBootstrap.kt`, `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/WebUiActivity.kt`, `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/NativeJsBridge.kt`, `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/PythonBridge.kt`, `for Android/kotlin_app/src/main/AndroidManifest.xml`, `for Android/kotlin_app/build.gradle.kts`, and `for Android/kotlin_app/gradle/libs.versions.toml`.
+- Create `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/RuntimeState.kt`.
+- Create `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/ProcessSupervisor.kt`.
+- Create `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/WakeLockController.kt`.
+- Create `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/NotificationController.kt`.
+- Create `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/BootstrapManifest.kt`.
+- Create `for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/embedded/ProcessSupervisorTest.kt`.
+- Create `for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/embedded/WakeLockControllerTest.kt`.
+- Create `for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/embedded/TermuxBootstrapTest.kt`.
+- Create `for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/bridge/BridgePolicyTest.kt`.
+- Create `for Android/kotlin_app/src/androidTest/kotlin/com/origin/cardinal/AndroidLifecycleTest.kt`.
+- Create: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/BridgePolicy.kt`.
+- Modify: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxDaemonService.kt`, `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxBootstrap.kt`, `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/WebUiActivity.kt`, `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/NativeJsBridge.kt`, `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/PythonBridge.kt`, `for Android/kotlin_app/src/main/AndroidManifest.xml`, `for Android/kotlin_app/build.gradle.kts`, and `for Android/kotlin_app/gradle/libs.versions.toml`.
 
 ### Assets and documentation
 
@@ -524,12 +524,12 @@ git commit -m "feat(android): add Termux lifecycle and power policy"
 ### Task 6: APK Foreground Service, Process Supervision, Notifications And WakeLock
 
 **Files:**
-- Create: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/RuntimeState.kt`
-- Create: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/ProcessSupervisor.kt`
-- Create: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/WakeLockController.kt`
-- Create: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/NotificationController.kt`
-- Create: `for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/embedded/ProcessSupervisorTest.kt`
-- Modify: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxDaemonService.kt`
+- Create: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/RuntimeState.kt`
+- Create: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/ProcessSupervisor.kt`
+- Create: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/WakeLockController.kt`
+- Create: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/NotificationController.kt`
+- Create: `for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/embedded/ProcessSupervisorTest.kt`
+- Modify: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxDaemonService.kt`
 - Modify: `for Android/kotlin_app/src/main/AndroidManifest.xml`
 - Modify: `for Android/kotlin_app/build.gradle.kts`
 - Modify: `for Android/kotlin_app/gradle/libs.versions.toml`
@@ -582,7 +582,7 @@ class ProcessSupervisorTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `./gradlew.bat test --tests "com.agentworkspace.mobile.embedded.ProcessSupervisorTest"` from `for Android/kotlin_app`.
+Run: `./gradlew.bat test --tests "com.origin.cardinal.embedded.ProcessSupervisorTest"` from `for Android/kotlin_app`.
 
 Expected: FAIL because the state, supervisor, and WakeLock abstractions do not exist.
 
@@ -596,14 +596,14 @@ Declare only the foreground-service and notification permissions needed by the c
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `./gradlew.bat test --tests "com.agentworkspace.mobile.embedded.ProcessSupervisorTest"` from `for Android/kotlin_app`.
+Run: `./gradlew.bat test --tests "com.origin.cardinal.embedded.ProcessSupervisorTest"` from `for Android/kotlin_app`.
 
 Expected: PASS, including the one-child invariant and the bounded restart sequence.
 
 - [ ] **Step 5: Commit**
 
 ```powershell
-git add -- "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/RuntimeState.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/ProcessSupervisor.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/WakeLockController.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/NotificationController.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxDaemonService.kt" "for Android/kotlin_app/src/main/AndroidManifest.xml" "for Android/kotlin_app/build.gradle.kts" "for Android/kotlin_app/gradle/libs.versions.toml" "for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/embedded/ProcessSupervisorTest.kt"
+git add -- "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/RuntimeState.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/ProcessSupervisor.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/WakeLockController.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/NotificationController.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxDaemonService.kt" "for Android/kotlin_app/src/main/AndroidManifest.xml" "for Android/kotlin_app/build.gradle.kts" "for Android/kotlin_app/gradle/libs.versions.toml" "for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/embedded/ProcessSupervisorTest.kt"
 git diff --cached --name-only -- desktop src tests
 git commit -m "feat(android): supervise embedded runtime in foreground service"
 ```
@@ -611,10 +611,10 @@ git commit -m "feat(android): supervise embedded runtime in foreground service"
 ### Task 7: Atomic APK Bootstrap And Verified Assets
 
 **Files:**
-- Create: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/BootstrapManifest.kt`
-- Create: `for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/embedded/TermuxBootstrapTest.kt`
+- Create: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/BootstrapManifest.kt`
+- Create: `for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/embedded/TermuxBootstrapTest.kt`
 - Create: `for Android/tests/test_android_asset_contract.py`
-- Modify: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxBootstrap.kt`
+- Modify: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxBootstrap.kt`
 - Modify: `for Android/package_apk_assets.py`
 - Modify: `for Android/build_apk.py`
 
@@ -667,7 +667,7 @@ fun failedInstallLeavesPreviousActiveVersion() {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `python -m pytest "for Android/tests/test_android_asset_contract.py" -q` and `./gradlew.bat test --tests "com.agentworkspace.mobile.embedded.TermuxBootstrapTest"` from `for Android/kotlin_app`.
+Run: `python -m pytest "for Android/tests/test_android_asset_contract.py" -q` and `./gradlew.bat test --tests "com.origin.cardinal.embedded.TermuxBootstrapTest"` from `for Android/kotlin_app`.
 
 Expected: FAIL because the manifest contract and atomic installer do not exist.
 
@@ -681,14 +681,14 @@ Replace direct extraction into `filesDir` with `staging/<uuid>`. Verify every ZI
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `python -m pytest "for Android/tests/test_android_asset_contract.py" -q` and `./gradlew.bat test --tests "com.agentworkspace.mobile.embedded.TermuxBootstrapTest"` from `for Android/kotlin_app`.
+Run: `python -m pytest "for Android/tests/test_android_asset_contract.py" -q` and `./gradlew.bat test --tests "com.origin.cardinal.embedded.TermuxBootstrapTest"` from `for Android/kotlin_app`.
 
 Expected: PASS; running the normal packaging command against the current 1363-byte placeholder must fail clearly before APK compilation.
 
 - [ ] **Step 5: Commit**
 
 ```powershell
-git add -- "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/BootstrapManifest.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxBootstrap.kt" "for Android/kotlin_app/src/test/kotlin/com/agentworkspace/mobile/embedded/TermuxBootstrapTest.kt" "for Android/package_apk_assets.py" "for Android/build_apk.py" "for Android/tests/test_android_asset_contract.py"
+git add -- "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/BootstrapManifest.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxBootstrap.kt" "for Android/kotlin_app/src/test/kotlin/com/origin/cardinal/embedded/TermuxBootstrapTest.kt" "for Android/package_apk_assets.py" "for Android/build_apk.py" "for Android/tests/test_android_asset_contract.py"
 git diff --cached --name-only -- desktop src tests
 git commit -m "fix(android): make APK bootstrap atomic and asset verified"
 ```
@@ -775,12 +775,12 @@ git commit -m "feat(android): add reconnectable mobile task console"
 ### Task 9: WebView Lifecycle And Native Bridge Safety
 
 **Files:**
-- Create: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/BridgePolicy.kt`
-- Create: `for Android/kotlin_app/src/androidTest/kotlin/com/agentworkspace/mobile/AndroidLifecycleTest.kt`
-- Modify: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/WebUiActivity.kt`
-- Modify: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/NativeJsBridge.kt`
-- Modify: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/PythonBridge.kt`
-- Modify: `for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxDaemonService.kt`
+- Create: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/BridgePolicy.kt`
+- Create: `for Android/kotlin_app/src/androidTest/kotlin/com/origin/cardinal/AndroidLifecycleTest.kt`
+- Modify: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/WebUiActivity.kt`
+- Modify: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/NativeJsBridge.kt`
+- Modify: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/PythonBridge.kt`
+- Modify: `for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxDaemonService.kt`
 - Modify: `for Android/kotlin_app/src/main/AndroidManifest.xml`
 
 **Interfaces:**
@@ -821,7 +821,7 @@ class AndroidLifecycleTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `./gradlew.bat testDebugUnitTest --tests "com.agentworkspace.mobile.bridge.BridgePolicyTest"` and `./gradlew.bat connectedDebugAndroidTest` from `for Android/kotlin_app`.
+Run: `./gradlew.bat testDebugUnitTest --tests "com.origin.cardinal.bridge.BridgePolicyTest"` and `./gradlew.bat connectedDebugAndroidTest` from `for Android/kotlin_app`.
 
 Expected: FAIL because the bridge policy, lifecycle state persistence, and asynchronous native bridge methods do not exist.
 
@@ -835,14 +835,14 @@ Replace `PythonBridge`'s synchronous `/sessions/{id}/run` call with one POST to 
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `./gradlew.bat testDebugUnitTest --tests "com.agentworkspace.mobile.bridge.BridgePolicyTest"` and `./gradlew.bat connectedDebugAndroidTest` from `for Android/kotlin_app`.
+Run: `./gradlew.bat testDebugUnitTest --tests "com.origin.cardinal.bridge.BridgePolicyTest"` and `./gradlew.bat connectedDebugAndroidTest` from `for Android/kotlin_app`.
 
 Expected: PASS on the JVM bridge tests; the connected test must prove Activity destruction does not stop the service and that a non-HTTP URI is rejected.
 
 - [ ] **Step 5: Commit**
 
 ```powershell
-git add -- "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/BridgePolicy.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/NativeJsBridge.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/bridge/PythonBridge.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/WebUiActivity.kt" "for Android/kotlin_app/src/main/kotlin/com/agentworkspace/mobile/embedded/TermuxDaemonService.kt" "for Android/kotlin_app/src/main/AndroidManifest.xml" "for Android/kotlin_app/src/androidTest/kotlin/com/agentworkspace/mobile/AndroidLifecycleTest.kt"
+git add -- "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/BridgePolicy.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/NativeJsBridge.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/bridge/PythonBridge.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/WebUiActivity.kt" "for Android/kotlin_app/src/main/kotlin/com/origin/cardinal/embedded/TermuxDaemonService.kt" "for Android/kotlin_app/src/main/AndroidManifest.xml" "for Android/kotlin_app/src/androidTest/kotlin/com/origin/cardinal/AndroidLifecycleTest.kt"
 git diff --cached --name-only -- desktop src tests
 git commit -m "feat(android): harden WebView lifecycle and native bridge"
 ```

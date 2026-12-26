@@ -976,15 +976,15 @@ def _theme_xml() -> str:
         '<a:font script="Hans" typeface="等线"/><a:font script="Jpan" typeface="游ゴシック"/>'
     )
     return (
-        f'{_XML_HEADER}<a:theme xmlns:a="{_DRAWING}" name="Agent Workspace"><a:themeElements>'
-        '<a:clrScheme name="Agent Workspace"><a:dk1><a:sysClr val="windowText" '
+        f'{_XML_HEADER}<a:theme xmlns:a="{_DRAWING}" name="Cardinal"><a:themeElements>'
+        '<a:clrScheme name="Cardinal"><a:dk1><a:sysClr val="windowText" '
         'lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>'
         '<a:dk2><a:srgbClr val="1F2A37"/></a:dk2><a:lt2><a:srgbClr val="EEF1F4"/></a:lt2>'
         f'{colors}<a:hlink><a:srgbClr val="2F6FB2"/></a:hlink><a:folHlink>'
         '<a:srgbClr val="7C3AED"/></a:folHlink></a:clrScheme>'
-        f'<a:fontScheme name="Agent Workspace"><a:majorFont>{font}</a:majorFont>'
+        f'<a:fontScheme name="Cardinal"><a:majorFont>{font}</a:majorFont>'
         f"<a:minorFont>{font}</a:minorFont></a:fontScheme>"
-        f'<a:fmtScheme name="Agent Workspace"><a:fillStyleLst>{fill * 3}</a:fillStyleLst>'
+        f'<a:fmtScheme name="Cardinal"><a:fillStyleLst>{fill * 3}</a:fillStyleLst>'
         f"<a:lnStyleLst>{line * 3}</a:lnStyleLst><a:effectStyleLst>"
         + "<a:effectStyle><a:effectLst/></a:effectStyle>"
         * 3

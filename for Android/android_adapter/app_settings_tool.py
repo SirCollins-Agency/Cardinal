@@ -86,7 +86,7 @@ class AppSettingsTool:
     _SPEC = ToolSpec(
         name="app_settings",
         description=(
-            "This app's own settings (Agent Workspace): use it when the user asks where a setting is, "
+            "This app's own settings (Cardinal): use it when the user asks where a setting is, "
             "what it is set to, or to change one. action=list gives what can be changed, the current "
             "values and the settings pages. action=open shows the user a settings page (give 'page'). "
             "action=change proposes a new value (give 'setting' and 'value'): the user sees a card with "

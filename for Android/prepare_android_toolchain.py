@@ -314,7 +314,7 @@ def prepare() -> dict:
         manifest["licenses"].append({"file": name, "url": url, "size": size, "sha256": digest})
     (assets / "launchers.json").write_text(json.dumps(manifest, indent=2) + "\n", "utf-8")
     (assets / "NOTICE.txt").write_text(
-        "Agent Workspace's optional toolchain starts a separate PRoot process.\n"
+        "Cardinal's optional toolchain starts a separate PRoot process.\n"
         "PRoot: Termux v5.1.107.95, GPL-2.0; talloc 2.4.3: upstream LGPL-3.0-or-later, "
         "Termux package declaration GPL-3.0; "
         "libandroid-shmem 0.7: BSD-3-Clause. Complete pinned upstream source archives, "

@@ -553,7 +553,7 @@
 
   async function exportConversation() {
     const session = sessions.find((item) => item.id === currentSessionId);
-    const title = session?.title || "Agent Workspace";
+    const title = session?.title || "Cardinal";
     try {
       const result = await apiJson(`/sessions/${encodeURIComponent(currentSessionId)}/events`);
       const lines = [`# ${title}`];

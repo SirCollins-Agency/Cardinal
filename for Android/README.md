@@ -1,10 +1,12 @@
-# Agent Workspace Android 1.6
+# Cardinal for Android 1.0.0
+
+> Cardinal for Android is a rebranded and extended fork of [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) 2.9.0 (Apache-2.0). The package is `com.origin.cardinal`, signed with Cardinal's own release key. See the repository root [README](../README.md), [NOTICE](../NOTICE) and [docs/](../docs/README.md) for the Cardinal release, Intelligence Fabric and build/signing pipeline. The Chinese feature notes below describe the inherited Android runtime and remain accurate unless a Cardinal section says otherwise.
 
 这是独立 Android APK 工程：Kotlin + WebView 界面、Chaquopy Python 3.12 运行时、私有 SQLite 事件库，以及 Android 原生无障碍动作桥。正常安装和使用 APK 不需要另装 Termux。旧 Termux 启动脚本是另一种开发宿主，不能据此推断 APK 已具有桌面程序或全部 Linux 工具。
 
 模型、工作流、工具链、定时任务和设备诊断均在二级菜单。云模型凭据按服务来源存入 Android Keystore；可选模型文件和任务状态位于应用私有目录。升级应保留同一签名和 applicationId，并使用覆盖安装；卸载或清除应用数据会删除这些数据。
 
-> 状态：2.9.0 正式版（更新内容见仓库根目录的 CHANGELOG.md）。升级请使用同一签名覆盖安装；卸载或清除应用数据会删除对话、设置和应用私有目录中的工作区。
+> 状态：Cardinal 1.0.0（继承上游 Android 运行时 2.9.0 的功能基线；更新内容见仓库根目录的 CHANGELOG.md）。Cardinal 1.0.0 使用新的包名与签名，可与上游 Agent Workspace 并行安装；卸载或清除应用数据会删除对话、设置和应用私有目录中的工作区。
 
 ## 功能概览
 
@@ -62,7 +64,7 @@
 
 PDF 导入、原生读取、生成和导出均没有固定文件字节上限。读取和 OCR 按页执行，仍保留单次页数、文本返回量和渲染像素预算；大文档应按页分批处理。PDF 生成支持分页文本，读取支持文本提取、扫描页 OCR 和页图渲染，并非任意 PDF 排版编辑器。
 
-系统文档选择器提供“Agent Workspace”工作区入口，可浏览、按文件名搜索和打开允许公开的文件。此入口为只读视图，需要应用引擎可用；不支持系统文档提供者的第三方文件管理器可能不显示它。用户也可指定可访问的公共文件夹作为工作区。应用配置、凭据和内部上传恢复记录不会出现在文件管理器中。
+系统文档选择器提供“Cardinal”工作区入口，可浏览、按文件名搜索和打开允许公开的文件。此入口为只读视图，需要应用引擎可用；不支持系统文档提供者的第三方文件管理器可能不显示它。用户也可指定可访问的公共文件夹作为工作区。应用配置、凭据和内部上传恢复记录不会出现在文件管理器中。
 
 ## 下载小模型并离线运行
 

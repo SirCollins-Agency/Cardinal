@@ -1,6 +1,6 @@
 # 官方技能包（Official skill pack）
 
-官方技能和 App 在同一个仓库：**`WhitePepperLambSoup/agent-workspace-android`**，源文件在 `for Android/skills/official/`。
+官方技能和 App 在同一个仓库：**`SirCollins-Agency/Cardinal`**（源自上游 `WhitePepperLambSoup/agent-workspace-android`），源文件在 `for Android/skills/official/`。为了与已安装设备和上游技能包兼容，官方包安装内部 id 仍保留 `agent-workspace-official`。
 
 - 每个 App 版本都**预装**打包时的官方技能（`package_apk_assets.py` 把这个文件夹放进安装包，引擎启动时 `mobile_skills.install_bundled()` 安装：第一次启动，或 App 带来的版本比已装的新时）。用户删掉官方技能后不会被自动装回来。
 - 技能也单独发布为 `skills-vX.Y.Z` 的 Release，「技能」页从这里检查和下载更新，不必等 App 更新。

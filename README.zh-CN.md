@@ -1,29 +1,49 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-# Agent Workspace 安卓版
-
-> 电脑版：[agent-workspace-desktop](https://github.com/WhitePepperLambSoup/agent-workspace-desktop)（Windows）。手机和电脑配对后可以互相交任务、传文件、接力对话，见[连接电脑版](#连接电脑版)。
-
-在安卓手机上运行的 AI Agent。它能规划并执行多步骤任务，调用真实的工具：文件、PDF、网页搜索、可选的 Linux 工具链和安卓系统操作；开启无障碍服务后，还能按你的要求操作手机上的其他应用。模型可以用你选择的云端服务、局域网电脑上的 Ollama，或完全在手机上运行的本地模型。全部打包在一个 APK 里，不需要 Termux，也不需要 root。
-
 <p align="center">
-  <img src="docs/screenshots/home-zh.png" width="250" alt="新对话：问候语，背后是 3D 工作室">
-  <img src="docs/screenshots/chat-tools-zh.png" width="250" alt="对话中的工具调用">
-  <img src="docs/screenshots/phone-done-zh.png" width="250" alt="在时钟应用上方的操作手机小窗">
+  <img src="Cardinal%20Brand%20Kit/png/cardinal-lockup-horizontal-no-tagline.png" width="560" alt="Cardinal — Universal • Agentic • Trustworthy">
 </p>
 
-## 下载
+<h1 align="center">Cardinal — 通用自适应智能体</h1>
+<p align="center"><strong>你的设备，你的模型，你的规则。</strong><br><em>Consider it handled — then show the proof.</em></p>
 
-在 [Releases](https://github.com/WhitePepperLambSoup/agent-workspace-android/releases) 下载 `AgentWorkspace_2.9.0_android.apk` 安装即可，SHA-256 写在发布说明里。之后的版本可在应用内更新：应用每次打开和大约每 12 小时会自动检查，也可以在菜单 →「关于与更新」或加载页的「检查更新」手动检查。各版本的改动见 [CHANGELOG](CHANGELOG.md)。
+<p align="center">
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%201.0.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a 与 x86_64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
+</p>
 
-- 需要 Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`）或 `x86_64`；纯 32 位系统的手机无法安装。
-- 界面由系统的 Android System WebView 显示，需要 Chrome 80 及以上的内核。WebView 被停用、缺失或过旧时，应用会说明原因并引导到应用商店更新。
-- 支持 Android 15+ 的 16 KB 内存页机型、折叠屏、分屏和外接键盘；在系统或厂商的「强制深色」下也保持应用自己的配色。
-- 安装包约 76 MB；本地模型和离线语音模型是应用内的可选下载。
+Cardinal 把一台 Android 8.0+ 手机（4 GB 内存级别起）变成私有、本地优先的智能体工作区。它用真实工具规划并执行多步骤任务——文件、PDF、网页、可选 Linux 工具链和 Android 系统操作；开启无障碍服务后，还能按你的要求操作其他应用。模型是可替换的卡匣：你选择的云端 API、局域网里的 Ollama / LocalAI，或通过 llama.cpp 在手机上离线运行的 GGUF 模型。全部打包在一个 APK 中，不需要 Termux 或 root。
 
-2.9.0 集中修复一次全面代码审查发现的问题：手机操作的防护、隐私、权限、备份恢复和稳定性；回复改为边写边显示；数据库格式有变，升级后不能装回旧版。2.8.0 新增任务回放、桌面工作室小组件、「演示一遍」录快捷操作和「以后都这样做」；运行中的任务显示计划步骤和用时；AI 运行的命令碰不到应用自己的数据。2.7.2 修复了工作室全屏查看时不能拖动旋转和双指缩放的问题。2.7.1 让工作室背景在滑动和静止时看起来一样，AI 走动时画面更流畅，顶栏新增工作室按钮。2.7.0 换了更安静的界面和新图标。液态玻璃风格下，聊天背后是这个对话的 3D 工作室，AI 的动作跟着任务走；工作室外面是园区，能看到知识库、工作区文件、定时任务和配对的电脑。
+**Cardinal 1.0.0** 是本仓库发布的第一个 Cardinal 品牌版本（`com.origin.cardinal`，已签名）。它建立在成熟的开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）之上，使用新的应用 ID 与签名身份重新发布，并加入 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、Rust 核心库和以证据为先的基准工具。详见 [docs/](docs/README.md)。
 
-## 功能
+## 下载 APK
+
+<p align="center">
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20下载%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="下载 Cardinal-android.apk"></a>
+</p>
+
+点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 1.0.0 使用独立包名（`com.origin.cardinal`）和全新签名密钥，可与上游 Agent Workspace 共存，不会覆盖升级上游版本。
+
+- **系统要求：** Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`，推荐）或 `x86_64`，4 GB 及以上内存级别；纯 32 位系统无法安装。
+- **界面：** 由系统 Android System WebView（Chromium 80+）渲染；WebView 缺失或过旧时会说明原因并引导更新。
+- **体积：** 单个基础 APK，不捆绑多 GB 权重；本地 GGUF 模型、离线语音模型和可选 Linux 工具链在应用内按需校验下载。
+- **更新：** 应用内更新器在启动时及约每 12 小时检查本仓库 Releases，校验 SHA-256、版本号和签名身份后才提示安装。
+- **验证状态：** APK 由本仓库 GitHub Actions 构建并签名，详见 [Release verification](docs/RELEASE.md)；依赖真实设备或无障碍体验的结论在 [docs/BENCHMARKS.md](docs/BENCHMARKS.md) 中如实标注，未把模拟器结果当作真机结果。
+
+## Cardinal 1.0.0 新增内容
+
+- **品牌与识别系统：** Cardinal 徽标（红衣主教鸟 + 流动 C 形身体）、定制字标、自适应启动图标及单色层，以及 `UNIVERSAL • AGENTIC • TRUSTWORTHY` 组合规范，源文件见 [Cardinal%20Brand%20Kit/](Cardinal%20Brand%20Kit/README.md)。
+- **独立应用身份：** 应用 ID `com.origin.cardinal`，Kotlin/AIDL/JNI 命名空间迁移，应用名 **Cardinal**，仓库链接指向 `SirCollins-Agency/Cardinal`。
+- **Intelligence Fabric v1：** 模型无关能力注册表、可解释约束路由（隐私/网络/角色/内存）、本地 SQLite 事件溯源上下文图、规范化 CBOR 记录与 `.cardinal-thread` 导出、哈希链审计、`/mobile/fabric/*` 网关接口以及 OpenAI 兼容回环转换层。
+- **规范化 CBOR（RFC 8949 确定性编码）：** 内部信任信封、图事件、审计记录和导出包使用 CBOR；JSON 保留在模型、MCP 和界面边缘。
+- **务实的图工程：** SQLite 作为事件日志与真相源，类型化节点/边作为可重建投影；可查询、可遗忘、可导出；不引入重型图数据库，不设隐藏记忆。详见 [docs/GRAPH.md](docs/GRAPH.md)。
+- **Rust 共享核心**（`cardinal-core-rust/`）：零外部依赖实现规范化 CBOR、CDDL 子集校验、信任信封/审计哈希、图校验与路由策略，并与 Python 共享测试向量。
+- **证据基准：** 可复现基准协议与机器可读报告（`for Android/cardinal_bench.py`），明确区分 `simulated` 与 `on-device` 证据。
+- **发布工程：** 签名 APK 构建、签名校验、SHA-256 发布，以及供应用内更新器和 README 按钮使用的稳定资产 `Cardinal-android.apk`。
+
+## 功能概览
 
 ### 对话与多步骤任务
 
@@ -215,7 +235,7 @@
 2. 第一次打开会先让你选模型：填一个云端服务的 API 密钥，或下载一个在手机上运行的本机模型（下载完自动切换）。之后可以在菜单（⋯）→「服务商与 API 设置」或「本地模型」里更改。用局域网电脑上的 Ollama 见[上文](#连接局域网电脑上的-ollama)。
 3. 输入任务，或点一个快捷任务。点输入框下方的模型芯片可切换模型、调思考程度；盾牌图标是执行模式（绿色：仅工作区，黄色：YOLO，红色：完全访问）。
 4. 任务执行中可以继续输入补充要求，也可以点停止。生成的文件显示在回复下方。
-5. 要操作手机：在系统设置里开启本应用的无障碍服务，再到菜单 →「全局入口」打开悬浮球。更新或崩溃后无障碍开关开着却不起作用时，「设备与工具」页会提示，在系统设置里把它关掉再打开即可；用 adb 运行过 `adb shell pm grant com.agentworkspace.mobile android.permission.WRITE_SECURE_SETTINGS` 的手机可以在那里一键重新启用。
+5. 要操作手机：在系统设置里开启本应用的无障碍服务，再到菜单 →「全局入口」打开悬浮球。更新或崩溃后无障碍开关开着却不起作用时，「设备与工具」页会提示，在系统设置里把它关掉再打开即可；用 adb 运行过 `adb shell pm grant com.origin.cardinal android.permission.WRITE_SECURE_SETTINGS` 的手机可以在那里一键重新启用。
 
 ## 技术栈
 
@@ -234,8 +254,8 @@
 需要：JDK 17、Python 3.12、[uv](https://docs.astral.sh/uv/)、Android SDK 36（含 NDK 27.3.13750724 与 CMake 3.22.1）。
 
 ```bash
-git clone https://github.com/WhitePepperLambSoup/agent-workspace-android.git
-cd agent-workspace-android
+git clone https://github.com/SirCollins-Agency/Cardinal.git
+cd Cardinal
 uv sync --frozen --python 3.12.10
 
 # 下载并校验固定版本的构建输入（llama.cpp 源码、启动器、许可证），打包应用资源
@@ -253,7 +273,7 @@ cd "for Android/kotlin_app" && ./gradlew assembleDebug
 ## 目录结构
 
 ```
-agent-workspace-android/
+Cardinal/
 ├── for Android/
 │   ├── kotlin_app/          安卓工程：WebView 宿主、原生桥、无障碍、JNI llama.cpp
 │   ├── web_companion/       应用界面（HTML/CSS/JS），构建时复制进 APK

@@ -1,6 +1,6 @@
 """Authenticated remote Serve hosts. Tokens remain in the platform credential store.
 
-A desktop running Agent Workspace (Settings → Phone connection) is paired in one of three ways:
+A desktop running Cardinal (Settings → Phone connection) is paired in one of three ways:
 its pairing link (the QR code it shows, agentworkspace://pair?...), its address and one-time
 pairing code, or an address and a token created on the desktop. In HTTPS mode the desktop has a
 self-signed certificate; the phone pins it by the SHA-256 fingerprint in the pairing link and
@@ -167,7 +167,7 @@ def pairing_link(value: object) -> dict[str, Any]:
     query = {key: items[0] for key, items in values.items()}
     if query.get("v") != "1":
         raise ValueError("this pairing link is from a newer version of the desktop app; update this app")
-    name = " ".join(str(query.get("name") or "").split())[:100] or "Agent Workspace"
+    name = " ".join(str(query.get("name") or "").split())[:100] or "Cardinal"
     target = pairing_target(query.get("url"), query.get("code"), query.get("fp"))
     desktop_id = query.get("id")
     return {
@@ -570,7 +570,7 @@ class MobileConnections:
         token = paired.get("token")
         if not isinstance(token, str) or not token:
             raise ValueError("the computer did not return a token")
-        name = str(paired.get("name") or target.get("name") or "Agent Workspace")[:100]
+        name = str(paired.get("name") or target.get("name") or "Cardinal")[:100]
         reported = paired.get("addresses") if isinstance(paired.get("addresses"), list) else []
         desktop_id = paired.get("desktop_id") if isinstance(paired.get("desktop_id"), str) else target.get("desktop_id")
         host = await self._store(

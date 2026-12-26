@@ -74,7 +74,7 @@ def publish(title: str, text: str, session_id: str) -> bool:
         from java import jclass  # type: ignore[import-not-found]
 
         card = {"title": title, "text": text, "session_id": session_id, "at": int(time.time() * 1000)}
-        return bool(jclass("com.agentworkspace.mobile.embedded.AgentWidgets").publishCard(json.dumps(card, ensure_ascii=False)))
+        return bool(jclass("com.origin.cardinal.embedded.AgentWidgets").publishCard(json.dumps(card, ensure_ascii=False)))
     except Exception:
         return False
 

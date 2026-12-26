@@ -69,7 +69,7 @@ def _network_ready() -> bool:
     try:
         from java import jclass
 
-        return bool(jclass("com.agentworkspace.mobile.embedded.TriggerEvents").online())
+        return bool(jclass("com.origin.cardinal.embedded.TriggerEvents").online())
     except Exception:
         return True
 # Tools whose output is meant as instructions to the agent: not checked for injected instructions.
@@ -190,7 +190,7 @@ def _phone_control_note(
         "or start it again. If an action returns target_changed or "
         "stale_snapshot, look again and continue from what is there. Only the android_* tools "
         "reach other apps: shell commands such as am, input or monkey cannot. Do not switch to "
-        "Agent Workspace. If automation is paused, stop and tell the user instead of looking for "
+        "Cardinal. If automation is paused, stop and tell the user instead of looking for "
         "another way; the same for an app the user keeps the agent away from (blocked_app). "
         "A warning that actions changed nothing means: change approach. A result's app_notes "
         "are what earlier tasks found in that app (hints; the app may have changed); when you "

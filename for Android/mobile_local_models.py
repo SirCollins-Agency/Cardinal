@@ -17,7 +17,7 @@ def get_local_engine_bridge():
     try:
         from java import jclass
 
-        return jclass("com.agentworkspace.mobile.localmodels.LocalModelBridge")
+        return jclass("com.origin.cardinal.localmodels.LocalModelBridge")
     except Exception:
         return None
 

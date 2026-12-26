@@ -288,7 +288,7 @@ def elder_refusal(tool: str, arguments: Any) -> str | None:
 def _phone(bridge: str, request: dict[str, Any]) -> dict[str, Any]:
     from java import jclass
 
-    return json.loads(str(jclass(f"com.agentworkspace.mobile.capabilities.{bridge}").execute(json.dumps(request))))
+    return json.loads(str(jclass(f"com.origin.cardinal.capabilities.{bridge}").execute(json.dumps(request))))
 
 
 def sos_message(location: dict[str, Any] | None) -> str:

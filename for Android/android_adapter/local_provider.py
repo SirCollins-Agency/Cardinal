@@ -1317,7 +1317,7 @@ def android_bridge() -> Any:
         try:
             from java import jclass
 
-            _bridge = jclass("com.agentworkspace.mobile.localmodels.LocalModelBridge")
+            _bridge = jclass("com.origin.cardinal.localmodels.LocalModelBridge")
         except Exception:
             raise _error(
                 "Local Qwen native engine is unavailable on this Android runtime"

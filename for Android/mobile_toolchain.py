@@ -83,7 +83,7 @@ def native_toolchain_status() -> dict[str, Any]:
         from java import jclass
 
         return json.loads(
-            str(jclass("com.agentworkspace.mobile.toolchain.AndroidToolchainBridge").status())
+            str(jclass("com.origin.cardinal.toolchain.AndroidToolchainBridge").status())
         )
     except Exception:
         return {
@@ -613,7 +613,7 @@ class MobileToolchainManager:
 
     def _fetch(self, item: dict[str, Any], url: str, partial: Path) -> None:
         start = partial.stat().st_size if partial.exists() else 0
-        headers = {"Accept-Encoding": "identity", "User-Agent": "AgentWorkspace-AndroidToolchain/1"}
+        headers = {"Accept-Encoding": "identity", "User-Agent": "Cardinal-AndroidToolchain/1"}
         if start:
             headers["Range"] = f"bytes={start}-"
         request = urllib.request.Request(url, headers=headers)
@@ -662,7 +662,7 @@ class MobileToolchainManager:
 
         Stops when `settled` is set: another mirror has already given a usable index."""
         request = urllib.request.Request(
-            url, headers={"Accept-Encoding": "identity", "User-Agent": "AgentWorkspace-AndroidToolchain/1"}
+            url, headers={"Accept-Encoding": "identity", "User-Agent": "Cardinal-AndroidToolchain/1"}
         )
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         data = bytearray()

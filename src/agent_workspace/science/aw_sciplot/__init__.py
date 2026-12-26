@@ -1,6 +1,6 @@
 """Figure helpers for research: journal styles, figures and panels sized to journal columns,
 statistics on the plot, common research figures, journal checks, and saving figures so their
-points can be dragged back into the data in Agent Workspace.
+points can be dragged back into the data in Cardinal.
 
     import aw_sciplot as sp
     df = sp.read("data/measurements.csv")

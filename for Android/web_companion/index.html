@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ffffff">
   <meta name="agent-token" content="__AGENT_TOKEN__">
-  <title>Agent Workspace</title>
+  <title>Cardinal</title>
   <!-- No icon to fetch: the WebView asked for /favicon.ico without the token and logged a 401 each start. -->
   <link rel="icon" href="data:,">
   <link rel="manifest" href="/manifest.json">
@@ -568,7 +568,7 @@
         <p class="setting-hint">在其他应用上方显示一个小圆球：点一下展开操作手机、新对话、语音提问、圈选提问（圈出屏幕上想问的部分）和录音速记；拖动可以移到屏幕两侧，拖到底部的 × 上就隐藏它。需要允许“显示在其他应用上层”。「操作手机」在当前应用上弹出小窗，直接告诉 AI 要做什么，它用无障碍服务替你点按、输入和滑动；系统设置等页面会隐藏悬浮球，可以先在别处呼出小窗，再让 AI 打开设置去做。圈选提问每次会请你允许截取屏幕；在“设备与工具”里开启无障碍服务后就不再询问。</p>
         <button id="btnAddQuickTile" class="menu-row" type="button" hidden><span data-icon="plus"></span><span>添加到快捷设置<small>下拉通知栏就能点“问 Agent”</small></span><span data-icon="chevron-right"></span></button>
         <p class="setting-hint">也可以下拉通知栏，进入快捷开关的编辑页面，把“问 Agent”拖进去。</p>
-        <p class="setting-hint">长按桌面上的 Agent Workspace 图标，可以直接选“新对话”“语音提问”或“拍照提问”。</p>
+        <p class="setting-hint">长按桌面上的 Cardinal 图标，可以直接选“新对话”“语音提问”或“拍照提问”。</p>
         <div id="widgetPinSection" hidden>
           <button id="btnPinWidgetAsk" class="menu-row" type="button" data-widget="ask"><span data-icon="plus"></span><span>添加“快捷提问”小组件<small>像搜索框一样随时提问，也能语音或拍照</small></span><span data-icon="chevron-right"></span></button>
           <button id="btnPinWidgetTasks" class="menu-row" type="button" data-widget="tasks"><span data-icon="plus"></span><span>添加“任务动态”小组件<small>正在执行和等待批准的任务</small></span><span data-icon="chevron-right"></span></button>
@@ -576,12 +576,12 @@
             <button id="btnPinWidgetStudio" class="menu-row" type="button" data-widget="studio"><span data-icon="plus"></span><span>添加“工作室”小组件<small>在桌面上看 3D 工作室里 AI 正在做什么</small></span><span data-icon="chevron-right"></span></button>
             <label class="toggle-row" for="studioWidgetMotionToggle"><span>工作室小组件动态画面<small id="studioWidgetMotionHint">任务进行时，小组件里的画面循环播放，会多用一点电；关掉后只显示静止画面。没有任务时总是静止的。</small></span><input id="studioWidgetMotionToggle" type="checkbox"></label>
         </div>
-        <p class="setting-hint">也可以长按桌面空白处，在“小组件”里找到 Agent Workspace。</p>
+        <p class="setting-hint">也可以长按桌面空白处，在“小组件”里找到 Cardinal。</p>
         <div id="externalEntrySection" class="management-section" hidden>
           <strong>其他应用发起任务</strong>
           <p class="setting-hint">有应用发起任务时会先弹窗让你确认，并显示来源和内容。选“以后都允许这个应用”后，它会列在下面，不再询问；要操作手机的任务每次都问。发起的任务和平时一样，需要确认的操作仍会询问。</p>
           <div id="externalEntryList" class="management-list"></div>
-          <p class="setting-hint">用法：发送 Intent，动作 <code>com.agentworkspace.mobile.action.RUN_TASK</code>，目标 Activity <code>com.agentworkspace.mobile/.entry.ExternalTaskActivity</code>，附加文本 <code>prompt</code>（要做的事）；要操作手机再加布尔值 <code>phone_control</code> = true。</p>
+          <p class="setting-hint">用法：发送 Intent，动作 <code>com.origin.cardinal.action.RUN_TASK</code>，目标 Activity <code>com.origin.cardinal/.entry.ExternalTaskActivity</code>，附加文本 <code>prompt</code>（要做的事）；要操作手机再加布尔值 <code>phone_control</code> = true。</p>
         </div>
         <p id="globalEntryStatus" class="page-status" role="status"></p>
       </div>
@@ -693,7 +693,7 @@
         <button id="btnWorkspacesRefresh" data-header-action class="icon-button" type="button" title="刷新工作区" aria-label="刷新工作区"><span data-icon="refresh-cw"></span></button>
         <p id="workspacesStatus" class="page-status" role="status"></p>
         <button id="btnBrowseWorkspaceSystem" class="menu-row" type="button" hidden><span data-icon="folder-open"></span><span>在系统文件浏览器中查看当前工作区</span><span data-icon="chevron-right"></span></button>
-        <p id="workspaceDocumentsHint" class="setting-hint" hidden>系统文件浏览器的「Agent Workspace」入口可浏览工作区和附件，按文件名搜索并读取。编辑请使用应用内文件页或公共文件夹。引擎停止后，请打开 Agent 启动引擎再重试。</p>
+        <p id="workspaceDocumentsHint" class="setting-hint" hidden>系统文件浏览器的「Cardinal」入口可浏览工作区和附件，按文件名搜索并读取。编辑请使用应用内文件页或公共文件夹。引擎停止后，请打开 Agent 启动引擎再重试。</p>
         <div id="workspacesList" class="management-list"></div>
         <form id="workspaceCreateForm" class="management-form">
           <strong class="form-title">新建工作区</strong>
@@ -972,7 +972,7 @@
         </div>
         <form id="pairCodeForm" class="management-form">
           <strong class="form-title">连接电脑</strong>
-          <p class="setting-hint">在电脑版 Agent Workspace 打开「设置 → 手机连接」，打开「允许手机连接这台电脑」，再点「显示配对二维码」。然后拍下二维码，或在下面填电脑的地址和配对码。</p>
+          <p class="setting-hint">在电脑版 Cardinal 打开「设置 → 手机连接」，打开「允许手机连接这台电脑」，再点「显示配对二维码」。然后拍下二维码，或在下面填电脑的地址和配对码。</p>
           <div class="page-toolbar"><button id="btnScanPairing" class="button-secondary" type="button"><span data-icon="camera"></span>拍二维码</button><button id="btnPickPairing" class="button-secondary" type="button"><span data-icon="image-plus"></span>从图片识别</button></div>
           <label for="pairAddress">电脑地址或配对链接</label><input id="pairAddress" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="http://192.168.1.5:8765">
           <label for="pairCode">配对码</label><input id="pairCode" maxlength="12" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ABCD-EFGH">
@@ -984,7 +984,7 @@
         </form>
         <details id="tokenPairing" class="management-section">
           <summary>配对新设备（填地址和令牌）</summary>
-          <p class="setting-hint">电脑上「生成令牌」后，或连接其他运行 Agent Workspace Serve 的设备时使用。</p>
+          <p class="setting-hint">电脑上「生成令牌」后，或连接其他运行 Cardinal Serve 的设备时使用。</p>
           <form id="connectionForm" class="management-form">
             <label for="connectionName">设备名称</label><input id="connectionName" maxlength="100" required autocomplete="off">
             <label for="connectionUrl">Serve API 地址</label><input id="connectionUrl" type="url" placeholder="https://" required autocomplete="off" spellcheck="false">

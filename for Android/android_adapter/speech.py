@@ -19,7 +19,7 @@ def _bridge() -> Any:
     if _speech_bridge is None:
         from java import jclass
 
-        _speech_bridge = jclass("com.agentworkspace.mobile.capabilities.AndroidTextToSpeech")
+        _speech_bridge = jclass("com.origin.cardinal.capabilities.AndroidTextToSpeech")
     return _speech_bridge
 
 

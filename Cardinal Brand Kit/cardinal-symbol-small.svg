@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <title>Cardinal symbol — small-size simplification</title>
+  <defs>
+    <linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF5260"/><stop offset="1" stop-color="#B4102D"/></linearGradient>
+    <linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B45FF"/><stop offset="1" stop-color="#24107A"/></linearGradient>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#36F4E8"/><stop offset="1" stop-color="#06616D"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F1D99B"/><stop offset="1" stop-color="#008F88"/></linearGradient>
+  </defs>
+  <path fill="url(#r)" d="M285 75 C330 145 405 204 495 240 C580 275 677 277 755 321 C813 354 850 408 875 465 C815 425 752 403 683 385 C593 361 494 365 414 335 C337 306 297 229 285 75 Z"/>
+  <path fill="url(#p)" d="M185 250 C270 315 374 355 495 373 C564 383 629 394 680 426 C613 408 539 430 470 451 C369 480 267 441 185 250 Z"/>
+  <path fill="url(#p)" d="M225 405 C298 448 365 459 432 454 C393 492 346 530 303 508 C268 492 244 454 225 405 Z"/>
+  <path fill="#FFFFFF" d="M716 399 C745 403 778 422 814 453 C785 471 757 468 738 449 C726 435 720 417 716 399 Z"/>
+  <path fill="url(#b)" d="M875 465 C924 492 963 518 995 542 C936 536 868 550 817 580 C836 539 856 498 875 465 Z"/>
+  <path fill="url(#t)" d="M755 461 C715 390 651 371 573 395 C477 424 396 497 359 591 C314 706 374 828 475 887 C565 940 680 943 785 915 C690 958 563 974 454 940 C332 902 249 805 249 682 C249 550 340 442 465 391 C598 337 714 357 755 461 Z"/>
+  <path fill="#0A6672" d="M682 453 C648 416 602 408 553 423 C476 446 414 508 388 584 C366 651 386 719 432 772 C474 821 547 846 624 835 C545 864 452 848 393 792 C335 735 311 651 342 566 C377 471 471 400 575 389 C624 384 662 408 682 453 Z" opacity=".9"/>
+</svg>

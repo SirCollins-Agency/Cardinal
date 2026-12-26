@@ -121,10 +121,10 @@
     "打开无障碍服务": "Turn on accessibility",
     "去系统设置里打开": "Turn it on in system settings",
     "系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）。点下面关掉再打开。": "Accessibility is switched on in the system but the service isn't running (common after an update or a crash). Tap below to turn it off and on again.",
-    "系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）。在系统设置里把 Agent Workspace 关掉再打开即可。": "Accessibility is switched on in the system but the service isn't running (common after an update or a crash). Turn Agent Workspace off and on again in system settings.",
+    "系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）。在系统设置里把 Cardinal 关掉再打开即可。": "Accessibility is switched on in the system but the service isn't running (common after an update or a crash). Turn Cardinal off and on again in system settings.",
     "无障碍服务没开，点下面直接打开。": "The accessibility service is off. Tap below to turn it on.",
     "无障碍服务没开，手机操作需要它。": "The accessibility service is off; phone control needs it.",
-    "在列表里找到 Agent Workspace，关掉再打开": "Find Agent Workspace in the list and turn it off and on again",
+    "在列表里找到 Cardinal，关掉再打开": "Find Cardinal in the list and turn it off and on again",
     "已重新启用，正在确认…": "Restarted; checking…",
     "后台操作（实验）": "Background operation (experimental)",
     "在后台屏幕上操作手机": "Operate the phone on a background screen",
@@ -134,7 +134,7 @@
     "需要 Android 11 或更高版本": "Needs Android 11 or later",
     "没有安装 Shizuku": "Shizuku isn't installed",
     "Shizuku 没有运行（手机重启后需要重新启动 Shizuku）": "Shizuku isn't running (start it again after the phone restarts)",
-    "还没有授权本应用使用 Shizuku": "Agent Workspace isn't allowed to use Shizuku yet",
+    "还没有授权本应用使用 Shizuku": "Cardinal isn't allowed to use Shizuku yet",
     "后台屏幕已打开": "The background screen is open",
     "安全说明": "Safety notice",
     "开启后，对话里的手机任务会在一块你看不到的屏幕上进行。": "When on, phone tasks from conversations run on a screen you don't see.",
@@ -904,7 +904,7 @@
     "在下面选一个应用，写下收到它的通知时要做什么。": "Pick an app below and describe what to do when its notifications arrive.",
     "还没有触发记录": "Nothing triggered yet",
     "还没有通知使用权，规则不会触发": "Notification access isn't granted, so rules won't trigger",
-    "请在系统设置里允许 Agent Workspace 读取通知，返回后规则就会生效": "Allow Agent Workspace to read notifications in system settings; rules take effect when you come back",
+    "请在系统设置里允许 Cardinal 读取通知，返回后规则就会生效": "Allow Cardinal to read notifications in system settings; rules take effect when you come back",
     "请选择一个应用": "Choose an app",
     "选择应用": "Choose an app",
     "其他应用（输入包名）": "Other app (enter its package name)",
@@ -936,13 +936,13 @@
     "正在执行和等待批准的任务": "Running tasks and approvals",
     "添加“常用任务”小组件": "Add the Quick tasks widget",
     "一键开始你的常用任务": "Start your saved tasks in one tap",
-    "也可以长按桌面空白处，在“小组件”里找到 Agent Workspace。": "You can also long-press an empty spot on the home screen and find Agent Workspace under Widgets.",
+    "也可以长按桌面空白处，在“小组件”里找到 Cardinal。": "You can also long-press an empty spot on the home screen and find Cardinal under Widgets.",
     "请在弹出的窗口里确认添加": "Confirm in the window that opens",
     "无法自动添加，请长按桌面空白处，从“小组件”里添加": "Could not add it automatically; long-press an empty spot on the home screen and add it from Widgets",
     "下拉通知栏就能点“问 Agent”": "Tap \"Ask Agent\" from the notification shade",
     "也可以下拉通知栏，进入快捷开关的编辑页面，把“问 Agent”拖进去。": "You can also open the quick settings editor from the notification shade and drag \"Ask Agent\" in.",
-    "长按桌面上的 Agent Workspace 图标，可以直接选“新对话”“语音提问”或“拍照提问”。": "Long-press the Agent Workspace icon on your home screen to pick New chat, Ask by voice or Ask about a photo.",
-    "请在打开的列表里找到 Agent Workspace，允许它“显示在其他应用上层”，返回后悬浮球就会出现": "Find Agent Workspace in the list that opens and allow it to display over other apps; the bubble appears when you come back",
+    "长按桌面上的 Cardinal 图标，可以直接选“新对话”“语音提问”或“拍照提问”。": "Long-press the Cardinal icon on your home screen to pick New chat, Ask by voice or Ask about a photo.",
+    "请在打开的列表里找到 Cardinal，允许它“显示在其他应用上层”，返回后悬浮球就会出现": "Find Cardinal in the list that opens and allow it to display over other apps; the bubble appears when you come back",
     "已添加到快捷设置": "Added to quick settings",
     "没有获得“显示在其他应用上层”权限，悬浮球未开启": "Permission to display over other apps wasn't granted, so the bubble is off",
     "快捷设置里已经有“问 Agent”了": "\"Ask Agent\" is already in quick settings",
@@ -2036,7 +2036,7 @@
     "精简": "Reduced",
     "系统仍可能暂停后台进程。中断的操作需要检查状态后恢复。": "The system may still pause background processes. Interrupted actions must be checked before resuming.",
     "系统操作": "System control",
-    "系统文件浏览器的「Agent Workspace」入口可浏览工作区和附件，按文件名搜索并读取。编辑请使用应用内文件页或公共文件夹。引擎停止后，请打开 Agent 启动引擎再重试。": "The “Agent Workspace” entry in the system file browser lets you browse, search by name and read workspaces and attachments. Edit files in the app's Files page or in a public folder. If the engine stops, open Agent to start it and try again.",
+    "系统文件浏览器的「Cardinal」入口可浏览工作区和附件，按文件名搜索并读取。编辑请使用应用内文件页或公共文件夹。引擎停止后，请打开 Agent 启动引擎再重试。": "The “Cardinal” entry in the system file browser lets you browse, search by name and read workspaces and attachments. Edit files in the app's Files page or in a public folder. If the engine stops, open Agent to start it and try again.",
     "系统无障碍设置": "System accessibility settings",
     "实时画面": "Live screen",
     "AI 操作手机时直接看当前画面：截图更快，画面在动（视频、动画）也能截到，Android 10 及以下也能截图。开启时系统会请你允许录制屏幕，状态栏会显示录屏标志；画面只留在手机上供 AI 截图用，半小时不用会自动关闭。": "The agent sees the current screen while it uses the phone: screenshots are faster, work while things move (videos, animations) and on Android 10 and older. Turning it on asks you to allow screen recording, and the status bar shows the recording sign; the picture stays on the phone for the agent's screenshots and turns off after half an hour unused.",
@@ -2071,7 +2071,7 @@
     "发送网络请求": "Send a web request",
     "运行程序": "Run a program",
     "连接电脑": "Connect a computer",
-    "在电脑版 Agent Workspace 打开「设置 → 手机连接」，打开「允许手机连接这台电脑」，再点「显示配对二维码」。然后拍下二维码，或在下面填电脑的地址和配对码。": "In Agent Workspace on the computer, open Settings → Phone connection, turn on Allow phones to connect to this computer, then tap Show pairing QR code. Take a picture of the code, or enter the computer's address and pairing code below.",
+    "在电脑版 Cardinal 打开「设置 → 手机连接」，打开「允许手机连接这台电脑」，再点「显示配对二维码」。然后拍下二维码，或在下面填电脑的地址和配对码。": "In Cardinal on the computer, open Settings → Phone connection, turn on Allow phones to connect to this computer, then tap Show pairing QR code. Take a picture of the code, or enter the computer's address and pairing code below.",
     "拍二维码": "Photograph the QR code",
     "从图片识别": "From a picture",
     "电脑地址或配对链接": "Computer address or pairing link",
@@ -2080,7 +2080,7 @@
     "这台手机在电脑上显示的名字": "Name of this phone on the computer",
     "配对": "Pair",
     "配对新设备（填地址和令牌）": "Pair a new device (address and token)",
-    "电脑上「生成令牌」后，或连接其他运行 Agent Workspace Serve 的设备时使用。": "Use this after Create token on the computer, or for another device running Agent Workspace Serve.",
+    "电脑上「生成令牌」后，或连接其他运行 Cardinal Serve 的设备时使用。": "Use this after Create token on the computer, or for another device running Cardinal Serve.",
     "证书指纹（可选，HTTPS 自签证书时填写）": "Certificate fingerprint (optional, for a self-signed HTTPS certificate)",
     "要连接的电脑：{0}（{1}）。核对无误后点「配对」。": "Computer to connect: {0} ({1}). Check it, then tap Pair.",
     "没有在图片里找到二维码。靠近一点，让二维码占满大半个画面再拍一次。": "No QR code was found in the picture. Move closer so the code fills most of the frame, and try again.",
@@ -2496,7 +2496,7 @@
     "已存到 {0}": "Saved to {0}",
     "只列出前 500 项": "Only the first 500 items are listed",
     "正在：{0}": "Now: {0}",
-    "电脑上的版本还不接受交到这类对话的任务，请先更新电脑上的 Agent Workspace": "The computer's version does not yet take tasks for such conversations; update Agent Workspace on the computer first",
+    "电脑上的版本还不接受交到这类对话的任务，请先更新电脑上的 Cardinal": "The computer's version does not yet take tasks for such conversations; update Cardinal on the computer first",
     "电脑还没允许这台手机往自动批准的对话交任务；在电脑的「手机连接」里给这台手机勾上这项权限": "The computer has not allowed this phone to hand tasks to conversations that approve everything; allow it for this phone under Phone connection on the computer",
     "电脑会直接执行": "The computer will act without asking",
     "电脑上这个对话设为「{0}」：交过去的任务里，运行命令、修改和删除文件、联网等操作都会直接在电脑上执行，不会再询问任何人。拿到这台手机配对令牌的人也能这样做。\n确定要交给它吗？": "This conversation is set to “{0}” on the computer: in a task handed to it, running commands, changing and deleting files, going online and other actions happen on the computer without asking anyone. Anyone who gets this phone's pairing token can do the same.\nHand the task to it?",
@@ -2893,9 +2893,9 @@
     "Task limit reached (tokens): the task stopped. Raise it under Model & reasoning → Per-task limit, or ask the AI to go on.":
       "达到单个任务上限（Token），任务已停下。可以在「模型与思考 → 单个任务上限」里调高，或在对话里让 AI 接着做。",
     "Android system bridge is not initialized; restart the engine": "系统操作还没准备好，请重启引擎",
-    "Enable Agent Workspace in Android Accessibility settings": "请在系统无障碍设置里打开 Agent Workspace",
+    "Enable Cardinal in Android Accessibility settings": "请在系统无障碍设置里打开 Cardinal",
     "Android accessibility service is disconnected; enable it in Accessibility settings": "无障碍服务已断开，请在系统无障碍设置里重新打开",
-    "Accessibility is on for Agent Workspace but Android is not running it (this happens after an update or a crash): turn it off and on again in Accessibility settings":
+    "Accessibility is on for Cardinal but Android is not running it (this happens after an update or a crash): turn it off and on again in Accessibility settings":
       "系统里无障碍开关是开着的，但服务没有运行（更新或崩溃后常见）：在无障碍设置里关掉再打开",
     "This tool has been removed": "这个小工具已经删除了",
     "This home screen cannot add shortcuts": "这个桌面不能添加快捷方式",
@@ -2955,7 +2955,7 @@
     "the conversation no longer exists on the computer": "电脑上已经没有这个对话",
     "no folder is open on the computer; open one there first": "电脑上没有打开的文件夹，请先在电脑上打开一个",
     "the computer no longer accepts this phone; remove it here and pair again": "电脑已经不接受这台手机了，请在这里移除它再重新配对",
-    "the computer's app is older and cannot do this yet; update it there": "电脑上的版本还不支持这个功能，请先更新电脑上的 Agent Workspace",
+    "the computer's app is older and cannot do this yet; update it there": "电脑上的版本还不支持这个功能，请先更新电脑上的 Cardinal",
     "this device does not support the phone connection": "这台设备不支持手机连接",
     "this was already answered on the computer or another phone": "这一项已经在电脑或另一台手机上处理过了",
     "that conversation is not running on the computer": "电脑上这个对话没有在运行",
@@ -3080,7 +3080,7 @@
 
   document.documentElement.lang = language === "en" ? "en" : language === "zh" ? "zh-CN" : locales[language];
   if (language !== "zh") {
-    document.title = "Agent Workspace";
+    document.title = "Cardinal";
     translateDocument(document.body);
   }
 

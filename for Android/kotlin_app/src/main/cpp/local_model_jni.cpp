@@ -879,7 +879,7 @@ jbyteArray result(JNIEnv * env, const json & value) {
 } // namespace
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeInitialize(
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeInitialize(
     JNIEnv * env, jobject, jbyteArray root) {
     try {
         const std::string path = bytes(env, root, 4096);
@@ -904,7 +904,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeInitialize(
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeStatus(JNIEnv * env, jobject) {
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeStatus(JNIEnv * env, jobject) {
     std::lock_guard<std::mutex> lock(state_mutex);
     return result(env, json{{"available", initialized}, {"engine", "llama.cpp"},
         {"engine_revision", AGENT_LLAMA_REVISION}, {"model_root", model_root},
@@ -924,7 +924,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeStatus(JNIEnv 
  * phone's OpenCL driver (as any model load does), so it waits for no generation.
  */
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeGpuInfo(
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeGpuInfo(
     JNIEnv * env, jobject, jbyteArray abort_file, jbyteArray cache_dir, jboolean list) {
     try {
         const std::string marker = bytes(env, abort_file, sizeof(gpu_abort_file) - 1);
@@ -966,7 +966,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeGpuInfo(
  * [cache_dir] for the engine.
  */
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeGpuCheck(
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeGpuCheck(
     JNIEnv * env, jobject, jbyteArray abort_file, jbyteArray cache_dir) {
     try {
         const std::string marker = bytes(env, abort_file, sizeof(gpu_abort_file) - 1);
@@ -1006,7 +1006,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeGpuCheck(
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeCountPromptTokens(
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeCountPromptTokens(
     JNIEnv * env, jobject, jbyteArray input) {
     std::unique_lock<std::mutex> lock(engine_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return result(env, failure("engine_busy", "Local engine is busy; tokenizer did not interrupt it"));
@@ -1054,7 +1054,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeCountPromptTok
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeGenerate(
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeGenerate(
     JNIEnv * env, jobject, jbyteArray request, jobjectArray images) {
     try {
         const jsize count = images ? env->GetArrayLength(images) : 0;
@@ -1073,7 +1073,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeGenerate(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeCancel(
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeCancel(
     JNIEnv * env, jobject, jbyteArray request) {
     try {
         const std::string id = bytes(env, request, 80);
@@ -1091,13 +1091,13 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeCancel(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeLimitThreads(JNIEnv *, jobject, jint threads) {
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeLimitThreads(JNIEnv *, jobject, jint threads) {
     thread_limit.store(threads > 0 ? threads : 0);
 }
 
 /** Frees the kept text context unless a generation is using it; returns whether it was freed. */
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeReleasePromptCache(JNIEnv *, jobject) {
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeReleasePromptCache(JNIEnv *, jobject) {
     std::unique_lock<std::mutex> lock(engine_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return JNI_FALSE;
     drop_prompt_cache();
@@ -1105,7 +1105,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeReleasePromptC
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeUnload(JNIEnv *, jobject) {
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeUnload(JNIEnv *, jobject) {
     cancel_epoch.fetch_add(1);
     cancelled.store(true);
     std::lock_guard<std::mutex> lock(engine_mutex);
@@ -1247,7 +1247,7 @@ void throw_java(JNIEnv * env, const char * message) {
  * floats each; an IllegalStateException says why not.
  */
 extern "C" JNIEXPORT jfloatArray JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeEmbed(JNIEnv * env, jobject, jbyteArray input) {
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeEmbed(JNIEnv * env, jobject, jbyteArray input) {
     try {
         if (!initialized) throw RequestFailure("engine_unavailable", "Native inference is not initialized");
         const auto request = json::parse(bytes(env, input, MAX_EMBED_REQUEST_BYTES));
@@ -1276,7 +1276,7 @@ Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeEmbed(JNIEnv *
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_agentworkspace_mobile_localmodels_LocalModelBridge_nativeEmbedUnload(JNIEnv *, jobject) {
+Java_com_origin_cardinal_localmodels_LocalModelBridge_nativeEmbedUnload(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lock(embed_mutex);
     free_embedding();
 }

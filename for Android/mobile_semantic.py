@@ -30,7 +30,7 @@ class _Engine:
         if self._bridge is None and os.getenv("AGENT_WORKSPACE_EMBEDDED_PYTHON") == "chaquopy":
             from java import jclass
 
-            self._bridge = jclass("com.agentworkspace.mobile.localmodels.LocalModelBridge")
+            self._bridge = jclass("com.origin.cardinal.localmodels.LocalModelBridge")
         return self._bridge
 
     def available(self) -> bool:

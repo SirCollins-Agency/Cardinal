@@ -622,7 +622,7 @@ def ensure_certificate(directory: Path, *, name: str) -> TlsIdentity:
         directory.mkdir(parents=True, exist_ok=True)
         key = ec.generate_private_key(ec.SECP256R1())
         subject = x509.Name(
-            [x509.NameAttribute(NameOID.COMMON_NAME, f"Agent Workspace {name}"[:64])]
+            [x509.NameAttribute(NameOID.COMMON_NAME, f"Cardinal {name}"[:64])]
         )
         now = datetime.now(UTC)
         certificate = (
@@ -1399,7 +1399,7 @@ class DeviceLink:
             name
             or os.getenv("AGENT_WORKSPACE_DEVICE_LINK_NAME")
             or socket.gethostname()
-            or "Agent Workspace"
+            or "Cardinal"
         )
         self.bind_host = bind_host or os.getenv("AGENT_WORKSPACE_DEVICE_LINK_BIND") or "0.0.0.0"
         self.clock = clock

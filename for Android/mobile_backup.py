@@ -186,14 +186,14 @@ def stage_restore(files_dir: Path, archive_path: Path) -> dict[str, Any]:
     try:
         archive = zipfile.ZipFile(archive_path)
     except (OSError, zipfile.BadZipFile):
-        raise BackupError("this file is not an Agent Workspace backup") from None
+        raise BackupError("this file is not an Cardinal backup") from None
     with archive:
         try:
             manifest = json.loads(archive.read(MANIFEST))
         except (KeyError, ValueError):
-            raise BackupError("this file is not an Agent Workspace backup") from None
+            raise BackupError("this file is not an Cardinal backup") from None
         if manifest.get("format") != FORMAT:
-            raise BackupError("this file is not an Agent Workspace backup")
+            raise BackupError("this file is not an Cardinal backup")
         if not isinstance(manifest.get("version"), int) or manifest["version"] > VERSION:
             raise BackupError("this backup was made by a newer version of the app; update first")
         members = archive.infolist()

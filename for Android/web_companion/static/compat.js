@@ -28,8 +28,8 @@
   var chinese = /^zh/i.test(navigator.language || "");
   var title = chinese ? "系统 WebView 版本过旧" : "System WebView is too old";
   var body = chinese
-    ? "这台手机的 WebView 内核是 Chrome " + version + "，Agent Workspace 需要 80 或更新版本。请在应用商店更新“Android System WebView”（部分手机叫“WebView 组件”），然后重新打开本应用。"
-    : "This phone's WebView is Chrome " + version + "; Agent Workspace needs 80 or newer. Update \"Android System WebView\" from your app store, then reopen the app.";
+    ? "这台手机的 WebView 内核是 Chrome " + version + "，Cardinal 需要 80 或更新版本。请在应用商店更新“Android System WebView”（部分手机叫“WebView 组件”），然后重新打开本应用。"
+    : "This phone's WebView is Chrome " + version + "; Cardinal needs 80 or newer. Update \"Android System WebView\" from your app store, then reopen the app.";
   var button = chinese ? "更新 WebView" : "Update WebView";
 
   function show() {

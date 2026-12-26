@@ -174,7 +174,7 @@ class SkillLibrary:
         if not isinstance(manifest, dict):
             manifest = {}
         return {
-            "name": str(manifest.get("name") or "Agent Workspace"),
+            "name": str(manifest.get("name") or "Cardinal"),
             "version": str(manifest.get("version") or ""),
             "description": str(manifest.get("description") or ""),
         }

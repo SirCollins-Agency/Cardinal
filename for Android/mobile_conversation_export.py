@@ -37,7 +37,7 @@ def export_labels(value: Any) -> dict[str, str]:
 def conversation_markdown(title: str, events: list[Any], labels: dict[str, str] | None = None) -> str:
     """The conversation as Markdown: a title, then each message under who said it."""
     labels = labels or LABELS
-    lines = [f"# {title}", "", f"_{time.strftime('%Y-%m-%d %H:%M')} · Agent Workspace_"]
+    lines = [f"# {title}", "", f"_{time.strftime('%Y-%m-%d %H:%M')} · Cardinal_"]
     said, speaker = 0, None
     for event in events:
         data = getattr(event, "data", None) or {}
@@ -83,7 +83,7 @@ async def export_conversation(
     """Writes the export into <workspace>/exports and returns its workspace-relative paths."""
     if fmt not in FORMATS:
         raise ValueError(f"format must be one of {', '.join(FORMATS)}")
-    markdown = conversation_markdown(title or "Agent Workspace", visible_events(events), labels)
+    markdown = conversation_markdown(title or "Cardinal", visible_events(events), labels)
     return await _write(Path(workspace), _file_stem(title or "conversation"), markdown, fmt)
 
 

@@ -31,7 +31,7 @@ def _bridge(name: str) -> Any:
     if name not in _classes:
         from java import jclass
 
-        _classes[name] = jclass(f"com.agentworkspace.mobile.capabilities.{name}")
+        _classes[name] = jclass(f"com.origin.cardinal.capabilities.{name}")
     return _classes[name]
 
 

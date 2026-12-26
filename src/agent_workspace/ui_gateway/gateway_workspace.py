@@ -1020,7 +1020,7 @@ class WorkspaceCommands(GatewayState):
         instructions = [
             {
                 "title": "Runtime Mode",
-                "detail": f"Agent Workspace active mode: {self._mode.value}.",
+                "detail": f"Cardinal active mode: {self._mode.value}.",
             },
             {
                 "title": "Autonomy Policy",

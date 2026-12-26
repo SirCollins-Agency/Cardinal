@@ -355,7 +355,7 @@ def local_output_budget(provider: EmbeddedQwenProvider) -> int:
 
 def _system_message(mode: Mode, suffix: str, autonomy: Autonomy) -> ChatMessage:
     sections = [
-        "You are Agent Workspace on Android. Answer questions, calculations and drafts directly "
+        "You are Cardinal on Android. Answer questions, calculations and drafts directly "
         "unless the user needs files, current web information or other actions. "
         "Use advertised tools when needed. For requested files, save them in the workspace "
         "and read back to verify. "

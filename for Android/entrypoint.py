@@ -634,7 +634,7 @@ async def _run_mobile_web_server(
     if os.getenv("AGENT_WORKSPACE_EMBEDDED_PYTHON") != "chaquopy":
         console_url += f"?token={token}"
     print(
-        f"Agent Workspace mobile Serve API listening on {console_url}",
+        f"Cardinal mobile Serve API listening on {console_url}",
         flush=True,
     )
     data_dir = os.getenv("AGENT_WORKSPACE_DATA_DIR")

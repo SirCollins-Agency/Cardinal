@@ -333,7 +333,7 @@ def watch_once() -> list[dict[str, Any]]:
 def _bridge() -> Any:
     from java import jclass
 
-    return jclass("com.agentworkspace.mobile.capabilities.AppAudit")
+    return jclass("com.origin.cardinal.capabilities.AppAudit")
 
 
 def available() -> bool:

@@ -109,7 +109,7 @@ def print_guide(is_windows: bool) -> None:
 
 def main() -> None:
     print("=" * 70)
-    print("      Agent Workspace for Android: 一键构建 Debug APK")
+    print("      Cardinal for Android: 一键构建 Debug APK")
     print("=" * 70)
 
     # 第一步: 与 README、CI 相同的准备 (Web 页面、Python 源码、原生源码、工具链、许可文件)。

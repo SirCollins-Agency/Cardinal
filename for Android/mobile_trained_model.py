@@ -10,7 +10,7 @@ LOCAL_MODEL_CATALOG = (
         "size_bytes": 541903296,
         "sha256": "18aa0364bb3c936096ecd0f2de3351b8115de6588cb7c6343594f903106c4471",
         "quantization": "Q4_K_M",
-        "publisher": "Agent Workspace",
+        "publisher": "Cardinal",
         "official_weights": False,
         "license": "Apache-2.0",
         "source_page": None,

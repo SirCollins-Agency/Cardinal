@@ -539,7 +539,7 @@ def _git_commit_sync(
                 _git_arguments(
                     "update-ref",
                     "-m",
-                    "commit: Agent Workspace",
+                    "commit: Cardinal",
                     "HEAD",
                     new_head,
                     old_head,

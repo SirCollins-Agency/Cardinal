@@ -34,7 +34,7 @@ def _bridge() -> Any:
     if _bridge_class is None:
         from java import jclass
 
-        _bridge_class = jclass("com.agentworkspace.mobile.capabilities.AndroidClockCalendar")
+        _bridge_class = jclass("com.origin.cardinal.capabilities.AndroidClockCalendar")
     return _bridge_class
 
 

@@ -426,7 +426,7 @@ def invitation(
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Agent Workspace//Office//ZH",
+        "PRODID:-//Cardinal//Office//ZH",
         "CALSCALE:GREGORIAN",
         f"METHOD:{'REQUEST' if attendees else 'PUBLISH'}",
         "BEGIN:VEVENT",

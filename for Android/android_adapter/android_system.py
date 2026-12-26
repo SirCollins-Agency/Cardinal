@@ -128,7 +128,7 @@ def _java_bridge() -> Any:
     try:
         from java import jclass  # type: ignore[import-not-found]
 
-        return jclass("com.agentworkspace.mobile.automation.AndroidSystemBridge")
+        return jclass("com.origin.cardinal.automation.AndroidSystemBridge")
     except Exception as exc:  # pragma: no cover - JVM-only path
         raise ToolError("Android system bridge is unavailable") from exc
 
@@ -231,11 +231,11 @@ def is_android_system_available(bridge: Any | None = None) -> bool:
 def _require_available(bridge: Any | None) -> None:
     status = get_android_system_status(bridge)
     if not status.get("available"):
-        raise ToolError("Android system bridge is unavailable; restart the Agent Workspace engine")
+        raise ToolError("Android system bridge is unavailable; restart the Cardinal engine")
     if not status.get("enabled") or not status.get("connected"):
         action = status.get("settings_action", "android.settings.ACCESSIBILITY_SETTINGS")
         raise ToolError(
-            "Android accessibility is disabled; enable Agent Workspace in Accessibility settings "
+            "Android accessibility is disabled; enable Cardinal in Accessibility settings "
             f"({action}) and retry"
         )
 
@@ -766,13 +766,13 @@ _DRAWN_CHANGE = (
 
 
 _OWN_APP = (
-    "Agent Workspace itself is in front: the agent does not read or operate it. Open the app the "
+    "Cardinal itself is in front: the agent does not read or operate it. Open the app the "
     "task is about with launch_app or open_page."
 )
 # Actions that touch something on the screen; one that lands in another app may have hit an ad.
 _TOUCHES =frozenset({"ref", "tap", "tap_text", "long_press", "batch", "scroll_to_text"})
 # Apps whose windows show up on their own over others (this app's panel, keyboards, installers).
-_NOT_LEFT_FOR = frozenset({"com.agentworkspace.mobile", "android", "com.android.systemui"}) | _PERMISSION_PACKAGES
+_NOT_LEFT_FOR = frozenset({"com.origin.cardinal", "android", "com.android.systemui"}) | _PERMISSION_PACKAGES
 
 
 def _phone_state(observation: dict[str, Any]) -> dict[str, bool]:
@@ -1494,7 +1494,7 @@ class AndroidActionTool(_BridgeTool):
             "message, repeat the action with confirmed=true (it does not count before that, and not in "
             "a batch or a repeat). Paying, transferring, withdrawing, placing an order and "
             "payment password screens are refused with payment_blocked in every mode: stop and tell the "
-            "user to finish that step themselves. Agent Workspace itself is refused with own_app: open "
+            "user to finish that step themselves. Cardinal itself is refused with own_app: open "
             "other apps from it, do not operate it. " + _ADS
         ),
         input_schema={
@@ -1681,7 +1681,7 @@ def register_android_system_tools(registry: Any, bridge: Any | None = None) -> d
             if tool.spec.name not in {spec.name for spec in registry.specs()}:
                 registry.register(tool)
     else:
-        reason = "Enable Agent Workspace in Android Accessibility settings and restart the engine"
+        reason = "Enable Cardinal in Android Accessibility settings and restart the engine"
         for name in ("android_observe", "android_action", "android_verify"):
             unavailable[name] = reason
     if status.get("screenshot_supported") and status.get("enabled") and status.get("connected"):

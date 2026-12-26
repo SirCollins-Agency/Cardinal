@@ -14,7 +14,7 @@ require(externalSigning.all { it == null } || externalSigning.all { !it.isNullOr
 }
 
 android {
-    namespace = "com.agentworkspace.mobile"
+    namespace = "com.origin.cardinal"
     compileSdk = 36
     buildToolsVersion = "35.0.0"
     ndkVersion = "27.3.13750724"
@@ -22,11 +22,11 @@ android {
     defaultConfig {
         // AGENT_TEST_APP_SUFFIX lets a local test build install beside the real app as a fresh
         // install (first-run checks on a phone without touching its data); releases never set it.
-        applicationId = "com.agentworkspace.mobile" + (providers.environmentVariable("AGENT_TEST_APP_SUFFIX").orNull ?: "")
+        applicationId = "com.origin.cardinal" + (providers.environmentVariable("AGENT_TEST_APP_SUFFIX").orNull ?: "")
         minSdk = 26
         targetSdk = 36
-        versionCode = 20900
-        versionName = "2.9.0"
+        versionCode = 10000
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Local test builds can inspect the console page over adb (chrome://inspect) while keeping

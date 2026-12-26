@@ -104,7 +104,7 @@
     context.fillStyle = "rgba(255,255,255,.92)";
     context.font = `600 ${Math.round(width * 0.032)}px ${font}`;
     context.textBaseline = "top";
-    context.fillText(`Agent Workspace · ${date}`, width * 0.06, height * 0.03);
+    context.fillText(`Cardinal · ${date}`, width * 0.06, height * 0.03);
     const band = height * 0.24;
     const bottom = context.createLinearGradient(0, height - band, 0, height);
     bottom.addColorStop(0, "rgba(0,0,0,0)");

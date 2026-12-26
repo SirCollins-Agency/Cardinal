@@ -33,7 +33,7 @@ def _bridge() -> Any:
     if _bridge_class is None:
         from java import jclass
 
-        _bridge_class = jclass("com.agentworkspace.mobile.notifications.NotificationActions")
+        _bridge_class = jclass("com.origin.cardinal.notifications.NotificationActions")
     return _bridge_class
 
 

@@ -22,7 +22,7 @@ class AskComputerTool:
     _SPEC = ToolSpec(
         name="ask_computer",
         description=(
-            "Hand one part of the task to the user's paired computer (Agent Workspace on their PC) "
+            "Hand one part of the task to the user's paired computer (Cardinal on their PC) "
             "and wait for its answer, up to 30 minutes. Use it only for what needs that computer: "
             "running a project's tests or scripts there, working on large files that are on the "
             "computer, using websites the computer is signed in to. The computer works in a new "

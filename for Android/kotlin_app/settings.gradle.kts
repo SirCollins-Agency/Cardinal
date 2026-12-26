@@ -19,4 +19,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AgentWorkspaceMobile"
+rootProject.name = "CardinalMobile"

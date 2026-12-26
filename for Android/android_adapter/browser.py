@@ -120,7 +120,7 @@ def _java_bridge() -> Any:
     try:
         from java import jclass  # type: ignore[import-not-found]
 
-        return jclass("com.agentworkspace.mobile.browser.AgentBrowser")
+        return jclass("com.origin.cardinal.browser.AgentBrowser")
     except Exception as exc:  # pragma: no cover - JVM-only path
         raise ToolError("The in-app browser is unavailable") from exc
 

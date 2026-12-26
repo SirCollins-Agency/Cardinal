@@ -68,7 +68,7 @@ class MobileManagement:
         prompt = " ".join(str((delivery.get("payload") or {}).get("prompt") or "").split())[:60]
         done = delivery["state"] == "completed"
         # The wording is the app's (DeviceLinkNotices, in the interface language); this gives the facts.
-        jclass("com.agentworkspace.mobile.embedded.DeviceLinkNotices").execute(json.dumps({
+        jclass("com.origin.cardinal.embedded.DeviceLinkNotices").execute(json.dumps({
             "action": "notify",
             "id": delivery["delivery_id"],
             "host": host,
@@ -86,7 +86,7 @@ class MobileManagement:
         from java import jclass
 
         with suppress(Exception):
-            jclass("com.agentworkspace.mobile.embedded.DeviceLinkNotices").execute(json.dumps(notice, ensure_ascii=False))
+            jclass("com.origin.cardinal.embedded.DeviceLinkNotices").execute(json.dumps(notice, ensure_ascii=False))
 
     def _model_efforts(self):
         """A model's thinking efforts at the current provider ("" for the main model)."""
@@ -109,7 +109,7 @@ class MobileManagement:
 
         from java import jclass
 
-        found = json.loads(str(jclass("com.agentworkspace.mobile.devices.ComputerDiscovery").discoverJson(
+        found = json.loads(str(jclass("com.origin.cardinal.devices.ComputerDiscovery").discoverJson(
             int(seconds * 1000))))
         return [item for item in found if isinstance(item, dict)] if isinstance(found, list) else []
 
@@ -184,7 +184,7 @@ class MobileManagement:
             from java import jclass
 
             jclass(
-                "com.agentworkspace.mobile.embedded.MobileScheduleCoordinator"
+                "com.origin.cardinal.embedded.MobileScheduleCoordinator"
             ).syncGlobalFromJson(json.dumps(self.schedules.snapshot()))
 
     def start(self):
@@ -425,7 +425,7 @@ class MobileManagement:
                 with suppress(Exception):
                     from java import jclass
 
-                    jclass("com.agentworkspace.mobile.embedded.TriggerEvents").invalidate()
+                    jclass("com.origin.cardinal.embedded.TriggerEvents").invalidate()
                 return changed
         except KeyError:
             return 404, {"error": "no such trigger"}
@@ -488,7 +488,7 @@ class MobileManagement:
         import mobile_triggers
         from java import jclass
 
-        calendar = jclass("com.agentworkspace.mobile.capabilities.AndroidClockCalendar")
+        calendar = jclass("com.origin.cardinal.capabilities.AndroidClockCalendar")
         while True:
             await asyncio.sleep(60)
             with suppress(Exception):
@@ -784,7 +784,7 @@ class MobileManagement:
 
             from java import jclass
 
-            speech = jclass("com.agentworkspace.mobile.capabilities.AndroidTextToSpeech")
+            speech = jclass("com.origin.cardinal.capabilities.AndroidTextToSpeech")
             return 200, _json.loads(str(speech.getUtteranceStatus(query.get("id", [""])[0])))
         if path == "/mobile/provider/extras":
             from android_adapter.provider_transport import describe
@@ -1142,7 +1142,7 @@ class MobileManagement:
 
             from java import jclass
 
-            speech = jclass("com.agentworkspace.mobile.capabilities.AndroidTextToSpeech")
+            speech = jclass("com.origin.cardinal.capabilities.AndroidTextToSpeech")
             if path.endswith("/stop"):
                 await asyncio.to_thread(speech.stop, str(payload.get("request_id") or ""))
                 return 200, {"stopped": True}
@@ -1172,7 +1172,7 @@ class MobileManagement:
                 return 400, {"error": f"session_id and a format ({', '.join(FORMATS)}) are required"}
             session = self._session(session_id)
             events = await asyncio.to_thread(self.runtime.store.list_events, session_id)
-            title = str(payload.get("title") or "")[:120] or "Agent Workspace"
+            title = str(payload.get("title") or "")[:120] or "Cardinal"
             labels = export_labels(payload.get("labels"))
             return 200, await export_conversation(session.workspace, title, events, fmt, labels)
         if path == "/mobile/task-files/undo":

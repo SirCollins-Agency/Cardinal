@@ -20,7 +20,7 @@ def _secrets() -> Any:
     if _secrets_bridge is None:
         from java import jclass
 
-        _secrets_bridge = jclass("com.agentworkspace.mobile.embedded.EmbeddedSecrets")
+        _secrets_bridge = jclass("com.origin.cardinal.embedded.EmbeddedSecrets")
     return _secrets_bridge
 
 

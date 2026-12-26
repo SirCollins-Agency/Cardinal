@@ -72,7 +72,7 @@ def tokens(text: str) -> list[str]:
     return _TOKEN.findall(text)
 
 
-def compare_docx(old: bytes, new: bytes, author: str = "Agent Workspace") -> Comparison:
+def compare_docx(old: bytes, new: bytes, author: str = "Cardinal") -> Comparison:
     old_package = open_docx(old)
     new_package = open_docx(new)
     old_paragraphs = body_paragraphs(old_package)

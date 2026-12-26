@@ -1,6 +1,6 @@
 [package]
 name = "cardinal-core"
-version = "1.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Dependency-free core primitives for Cardinal: canonical CBOR (RFC 8949), SHA-256, trust envelopes, audit chain, graph payloads and routing policy."

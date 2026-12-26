@@ -25,8 +25,8 @@ android {
         applicationId = "com.origin.cardinal" + (providers.environmentVariable("AGENT_TEST_APP_SUFFIX").orNull ?: "")
         minSdk = 26
         targetSdk = 36
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 20100
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Local test builds can inspect the console page over adb (chrome://inspect) while keeping

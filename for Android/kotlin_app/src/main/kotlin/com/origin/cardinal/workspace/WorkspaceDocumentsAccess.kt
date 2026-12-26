@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.widget.Toast
+import com.origin.cardinal.UiText
 import org.json.JSONObject
 import java.io.File
 
@@ -22,9 +23,9 @@ object WorkspaceDocumentsAccess {
             try { context.startActivity(browseIntent(context, workspaceId)) }
             catch (_: ActivityNotFoundException) {
                 runCatching { context.startActivity(pickerIntent(context, workspaceId)) }
-                    .onFailure { Toast.makeText(context, "此设备没有可用的系统文件浏览器，请使用应用内文件页", Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(context, UiText.of(context, "此设备没有可用的系统文件浏览器，请使用应用内文件页", "This device has no system file browser; use the in-app Files page"), Toast.LENGTH_LONG).show() }
             } catch (_: Exception) {
-                Toast.makeText(context, "无法打开系统文件浏览器，请使用应用内文件页", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, UiText.of(context, "无法打开系统文件浏览器，请使用应用内文件页", "Could not open the system file browser; use the in-app Files page"), Toast.LENGTH_LONG).show()
             }
         }
         JSONObject().put("ok", true).put("queued", true).toString()
@@ -54,13 +55,13 @@ object WorkspaceDocumentsAccess {
         }
     }
 
-    fun recommendedFolder(name: String): String = try {
-        val folder = name.trim().replace(Regex("[\\\\/:*?\"<>|\\p{Cc}]"), "_").trim('.', ' ').take(80).ifEmpty { "项目" }
+    fun recommendedFolder(context: Context, name: String): String = try {
+        val folder = name.trim().replace(Regex("[\\\\/:*?\"<>|\\p{Cc}]"), "_").trim('.', ' ').take(80).ifEmpty { UiText.of(context, "项目", "project") }
         @Suppress("DEPRECATION")
         val documents = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
         val path = File(File(documents, "AgentWorkspace"), folder).absolutePath
         JSONObject().put("ok", true).put("path", path).toString()
     } catch (_: Exception) {
-        JSONObject().put("ok", false).put("error", "无法读取公共文档目录，请手动选择文件夹").toString()
+        JSONObject().put("ok", false).put("error", UiText.of(context, "无法读取公共文档目录，请手动选择文件夹", "Could not read the public Documents folder; choose a folder manually")).toString()
     }
 }

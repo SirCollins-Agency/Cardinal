@@ -2150,6 +2150,14 @@
     "请等待当前任务结束": "Wait for the current task to finish",
     "请输入接力指令": "Enter a handoff instruction",
     "请选择执行时间": "Choose when to run",
+    "用户导入 · GGUF": "User import · GGUF",
+    "导入 GGUF 模型": "Import GGUF model",
+    "请选择 GGUF 模型文件，导入后将校验 SHA-256": "Choose a GGUF model file; SHA-256 is verified after import",
+    "请选择 GGUF 模型文件，导入后将校验 SHA-256 并保存到私有目录": "Choose a GGUF model file; it is verified with SHA-256 and saved to the app's private folder",
+    "移除无效导入": "Remove invalid import",
+    "移除 {0} 的文件？": "Remove {0}'s file?",
+    "本机 GGUF 模型已校验安装，可以选择使用": "On-device GGUF model verified and installed; ready to use",
+    "可下载推荐模型，也可导入任意 GGUF 文件（保存在应用私有目录并校验 SHA-256）。本机推理支持文字与工具调用；Qwen3.5 图片理解需配套视觉组件。模型按需下载，校验完成后才能使用。": "Download recommended models or import any GGUF file (stored in the app's private folder and verified with SHA-256). On-device inference supports text and tool calls; Qwen3.5 image understanding needs the matching vision component. Models download on demand and can be used only after verification.",
     "请选择此版本对应的 GGUF 文件导入": "Import the GGUF file for this version",
     "请选择训练模型文件，导入后将自动校验": "Choose the trained model file; it is verified after import",
     "读取中...": "Loading...",
@@ -2856,6 +2864,34 @@
     "执行模式「完全访问」没有随备份恢复，现在是「工作区」。需要时可在设置里改回。": "Full access was not restored from the backup; the execution mode is now Workspace. Change it back in settings if you need it.",
     "「允许局域网 HTTP」没有随备份恢复。需要时可在模型设置里重新打开。": "Allow local network HTTP was not restored from the backup. Turn it on again in the model settings if you need it.",
     "已达到本轮预算上限": "This turn reached its budget limit",
+    "导入 GGUF": "Imported GGUF",
+    "用户导入": "Imported by user",
+    "请查看模型许可": "See the model license",
+    "导入 GGUF；实际上下文与内存由 llama.cpp 元数据和运行结果决定。": "Imported GGUF; actual context and memory are determined by llama.cpp metadata and runtime results.",
+    "导入模型文件路径不安全": "The imported model path is unsafe",
+    "导入模型安装记录无效": "The imported model install record is invalid",
+    "无效的模型名称": "Invalid model name",
+    "备份不可用": "Backup unavailable",
+    "界面设置太大": "Interface settings are too large",
+    "恢复不可用": "Restore unavailable",
+    "未知或未安装的本机 GGUF 模型": "Unknown or not installed local GGUF model",
+    "无效的本机模型名称": "Invalid local model name",
+    "无效请求": "Invalid request",
+    "未知服务商": "Unknown provider",
+    "无法读取模型配置": "Could not read the model configuration",
+    "无法保存模型配置": "Could not save the model configuration",
+    "无法删除模型配置": "Could not delete the model configuration",
+    "未知模型配置": "Unknown model configuration",
+    "选择有效的本机 GGUF 模型": "Choose a valid local GGUF model",
+    "请先在本地模型菜单下载或导入 GGUF 模型": "Download or import a GGUF model in the Local models menu first",
+    "模型文件校验失败，请重新导入或下载": "The model file failed verification; import or download it again",
+    "本地上下文超出模型上限，请选择自动或更小的上下文。": "Local context exceeds the model limit; choose Automatic or a smaller context.",
+    "设置未完全保存，引擎正在重新连接": "Settings were not fully saved; the engine is reconnecting",
+    "保存失败": "Save failed",
+    "模型名称只能包含小写字母、数字、点和短横线": "Model names may contain only lowercase letters, numbers, dots and hyphens",
+    "模型文件超过 16 GiB 安全上限": "The model file exceeds the 16 GiB safety limit",
+    "模型文件不完整或不是有效的 GGUF 文件": "The model file is incomplete or not a valid GGUF file",
+
   };
 
   // Errors that arrive from the engine in English, shown in Chinese when the UI is Chinese.
@@ -3022,7 +3058,7 @@
     const saved = JSON.parse(window.localStorage.getItem(settingsKey) || "{}");
     if (["auto", "zh", "zh-Hant", "en", "ja", "ko"].includes(saved?.language)) preference = saved.language;
   } catch { /* Private storage can be unavailable; follow the system language. */ }
-  const systemLanguage = (navigator.languages && navigator.languages[0]) || navigator.language || "zh-CN";
+  const systemLanguage = (navigator.languages && navigator.languages[0]) || navigator.language || "en-US";
   // Traditional Chinese (Taiwan, Hong Kong, Macau), Japanese and Korean come from i18n-zh-hant.js,
   // i18n-ja.js and i18n-ko.js, loaded just before this file.
   const hant = window.MobileI18nHant || {};
@@ -3044,20 +3080,32 @@
           : String(values[Number(index)] ?? ""));
   }
 
+  function lookup(source) {
+    if (language === "zh") return source;
+    if (Object.prototype.hasOwnProperty.call(catalog, source)) return catalog[source];
+    // A missing non-English entry falls back to English, never to the Chinese source.
+    if (Object.prototype.hasOwnProperty.call(en, source)) return en[source];
+    return source;
+  }
+
   function t(source, ...values) {
-    return format(Object.prototype.hasOwnProperty.call(catalog, source) ? catalog[source] : source, values);
+    return format(lookup(source), values);
   }
 
   // Errors are data from the engine or the native bridge: translate the known ones, pass others through.
   function localizeError(message) {
     if (typeof message !== "string" || !message) return message;
-    if (language === "en") return Object.prototype.hasOwnProperty.call(en, message) ? en[message] : message;
+    if (language === "zh") {
+      return Object.prototype.hasOwnProperty.call(serverErrorsZh, message) ? serverErrorsZh[message] : message;
+    }
     const known = Object.prototype.hasOwnProperty.call(serverErrorsZh, message);
     const zh = known ? serverErrorsZh[message] : message;
-    if (language === "zh") return zh;
     if (Object.prototype.hasOwnProperty.call(catalog, zh)) return catalog[zh];
-    // Japanese and Korean have no copy of an unknown engine message: its English reads better than Chinese.
-    return language === "zh-Hant" ? zh : known ? message : zh;
+    if (Object.prototype.hasOwnProperty.call(en, zh)) return en[zh];
+    if (known) return message;
+    // Unknown engine or bridge error: never show raw Chinese to a non-Chinese UI.
+    if (CJK.test(message)) return t("操作失败");
+    return message;
   }
 
   // Static markup: text nodes and labelled attributes. User content is never inside index.html.
@@ -3068,12 +3116,15 @@
       const value = node.nodeValue;
       const trimmed = value.trim();
       if (!trimmed || !CJK.test(trimmed) || node.parentElement?.closest("script,style,textarea")) continue;
-      if (Object.prototype.hasOwnProperty.call(catalog, trimmed)) node.nodeValue = value.replace(trimmed, catalog[trimmed]);
+      if (language === "zh") continue;
+      if (Object.prototype.hasOwnProperty.call(catalog, trimmed) || Object.prototype.hasOwnProperty.call(en, trimmed)) {
+        node.nodeValue = value.replace(trimmed, lookup(trimmed));
+      }
     }
     for (const element of root.querySelectorAll("[title],[aria-label],[placeholder],[alt],[data-prompt]")) {
       for (const attribute of ["title", "aria-label", "placeholder", "alt", "data-prompt"]) {
         const value = element.getAttribute(attribute);
-        if (value && CJK.test(value) && Object.prototype.hasOwnProperty.call(catalog, value)) element.setAttribute(attribute, catalog[value]);
+        if (value && CJK.test(value) && language !== "zh" && (Object.prototype.hasOwnProperty.call(catalog, value) || Object.prototype.hasOwnProperty.call(en, value))) element.setAttribute(attribute, lookup(value));
       }
     }
   }
@@ -3085,7 +3136,7 @@
   }
 
   window.MobileI18n = {
-    language, preference, locale: locales[language] || "zh-CN",
+    language, preference, locale: locales[language] || "en-US",
     t, localizeError, translateDocument,
     // Exposed for the completeness test.
     catalogs: { en },

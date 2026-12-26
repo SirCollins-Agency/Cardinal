@@ -8,7 +8,7 @@
 <p align="center"><strong>Your device. Your model. Your rules.</strong><br><em>Consider it handled — then show the proof.</em></p>
 
 <p align="center">
-  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Cardinal%201.0.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a>
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Cardinal%202.1.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a and x86_64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
@@ -16,7 +16,7 @@
 
 Cardinal turns an Android 8.0+ (API 26+) phone with 3.5–4 GB+ RAM into a private, local-first agent workspace. It plans and carries out multi-step tasks with real tools — files, PDFs, web, an optional Linux toolchain and Android system actions — and, with the accessibility service enabled, operates other apps when you ask. Models are interchangeable cartridges: cloud APIs you choose, Ollama/LocalAI on your LAN, or on-device GGUF models through llama.cpp. Everything ships in one APK; no Termux or root is needed.
 
-**Cardinal 1.0.0** is the first Cardinal-branded release (`com.origin.cardinal`, signed and distributed from this repository). It is built on the mature Android agent runtime inherited from [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) (Apache-2.0), rebranded with a new app ID and signing identity, and extended with the Cardinal **Intelligence Fabric** — canonical CBOR envelopes, an explainable model router, a local event-sourced context graph, a Rust core built into the APK and invoked by the Android runtime, and an evidence-first benchmark harness. See [What is new in Cardinal 1.0.0](#what-is-new-in-cardinal-100) and [docs/](docs/README.md).
+**Cardinal 2.1.0** is the current release (`com.origin.cardinal`, signed and distributed from this repository). It keeps the mature Android agent runtime inherited from [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) (Apache-2.0) and the Cardinal **Intelligence Fabric** — canonical CBOR envelopes, an explainable model router, a local event-sourced context graph, a Rust core built into the APK and invoked by the Android runtime, and an evidence-first benchmark harness. Cardinal 2.1.0 focuses on dependable conversations: context recovery instead of context-budget dead ends, first-class imported GGUF models, and reliable English fallback/localization. See [What is new in Cardinal 2.1.0](#what-is-new-in-cardinal-210) and [docs/](docs/README.md).
 
 ## Download APK
 
@@ -24,7 +24,7 @@ Cardinal turns an Android 8.0+ (API 26+) phone with 3.5–4 GB+ RAM into a priva
   <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20Download%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="Download Cardinal-android.apk"></a>
 </p>
 
-Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)) and install `Cardinal-android.apk`. The release notes publish the APK's SHA-256 and GitHub also exposes the asset's digest. Cardinal 1.0.0 uses its own package (`com.origin.cardinal`) and fresh signing key, so it installs side by side with — and does not upgrade — upstream Agent Workspace builds.
+Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)) and install `Cardinal-android.apk`. The release notes publish the APK's SHA-256 and GitHub also exposes the asset's digest. Cardinal 2.1.0 keeps its own package (`com.origin.cardinal`), upgrades Cardinal 1.0.0 in place, and installs side by side with — without upgrading — upstream Agent Workspace builds.
 
 - **Requirements:** Android 8.0 (API 26) or newer, 64-bit ARM (`arm64-v8a`, preferred) or `x86_64`, 3.5–4 GB+ RAM class (4 GB recommended; 0.8B Q4 models are the intended fit on 3.5–4 GB phones). 32-bit-only phones cannot install it.
 - **Interface:** rendered by the system Android System WebView (Chromium 80+). If WebView is missing or too old, Cardinal explains why and links to the store.
@@ -32,7 +32,14 @@ Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Age
 - **Updates:** the in-app updater checks this repository's releases at start and about every 12 hours; it verifies the release SHA-256 and requires a newer version with a matching signing identity before offering installation.
 - **Verification status:** the APK is built and signed by GitHub Actions on this repository; see [Release verification](docs/RELEASE.md). Device-dependent benchmark and accessibility claims are tracked honestly in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); no emulator or physical-device result is presented as a device result.
 
-## What is new in Cardinal 1.0.0
+## What is new in Cardinal 2.1.0
+
+- **Dependable conversations on small context:** when a request cannot fit the model's context window — including tool schemas, attachments and images — Cardinal pauses tools, omits images and shortens the latest message with a clear recovery note instead of ending the turn with a context-budget error. The full transcript remains saved, and no `model context byte budget exhausted` failure is shown to the user.
+- **English fallback and localization:** English is the default UI language and the fallback for missing Japanese, Korean or Traditional Chinese translations; non-Chinese interfaces never show raw Chinese from an unknown error. Engine and Android bridge errors, and imported GGUF metadata (publisher, license and notes), are localized.
+- **Imported GGUF models:** imported GGUF files remain first-class after validation (GGUF magic, size, SHA-256 and safe name), use llama.cpp metadata and chat templates, and now have readable, localized model cards and error messages.
+- **Regression protection:** CI runs new tests for context-budget recovery across oversized text, tools and images, and for web localization catalog completeness and fallbacks.
+
+### Cardinal 1.0.0 foundation
 
 - **Brand and identity:** Cardinal emblem (cardinal bird + flowing C body), custom wordmark, adaptive launcher icon with monochrome layer, and the `UNIVERSAL • AGENTIC • TRUSTWORTHY` lockup system. Sources and usage rules are in [Cardinal%20Brand%20Kit/](Cardinal%20Brand%20Kit/README.md).
 - **Clean application identity:** app ID `com.origin.cardinal`, Kotlin/AIDL/JNI namespaces migrated from `com.agentworkspace.mobile`, app label **Cardinal**, and repository links pointed at `SirCollins-Agency/Cardinal`.

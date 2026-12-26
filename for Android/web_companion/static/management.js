@@ -37,7 +37,7 @@
     const available = (model.download_sources || []).map((source) => source.id);
     return {
       source: available.includes(chosen) ? chosen : "auto",
-      prefer: (window.MobileI18n?.language || "zh").startsWith("zh") ? "modelscope" : "huggingface",
+      prefer: (window.MobileI18n?.language || "en").startsWith("zh") ? "modelscope" : "huggingface",
     };
   }
   function sourceTitle(model) {
@@ -2650,7 +2650,7 @@
       let card = [...home.children].find(item => item.dataset.modelId === model.model_id);
       if (!card) { card = row(model.title); card.classList.add("local-model-card"); card.dataset.modelId = model.model_id; const progress = document.createElement("progress"); progress.max = 1; progress.setAttribute("aria-label", t("{0}下载进度", model.title)); card.append(progress); const links = document.createElement("div"); links.className = "model-sources"; for (const [label, address] of [[t("模型主页"), model.source_page], [t("直接下载"), model.download_url]]) { try { const url = new URL(address); if (url.protocol !== "https:") continue; const link = document.createElement("a"); link.href = url.href; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = label; links.append(link); } catch {} } card.append(links); const actions = document.createElement("div"); actions.className = "model-actions"; card.append(actions); home.append(card); }
       const vision = !projection && model.supports_vision ? t("\n图片理解：{0}", !engine.supports_vision ? t("需支持视觉的本机引擎") : model.vision_component_installed ? t("视觉组件已就绪") : t("请下载配套视觉组件")) : "";
-      card.querySelector("small").textContent = `${model.publisher || ""} · ${model.local_import ? t("用户导入 · GGUF") : model.local_artifact ? t("工具训练版 · 实验") : model.official_weights ? t("官方量化") : t("社区量化")} · ${model.license || ""}\n${bytes(model.size_bytes)}${projection ? t(" · 配套图片理解组件") : speech ? t(" · 中文、英文、日语、韩语、粤语") : t(" · 预计需 {0} 可用内存", bytes(model.minimum_available_ram_bytes))}${vision}\n${model.local_artifact && !model.installed ? t("请选择此版本对应的 GGUF 文件导入") : downloadState(model)}${model.error ? t("：{0}", localizeError(model.error)) : ""}`;
+      card.querySelector("small").textContent = `${t(model.publisher || "")} · ${model.local_import ? t("用户导入 · GGUF") : model.local_artifact ? t("工具训练版 · 实验") : model.official_weights ? t("官方量化") : t("社区量化")} · ${t(model.license || "")}\n${bytes(model.size_bytes)}${projection ? t(" · 配套图片理解组件") : speech ? t(" · 中文、英文、日语、韩语、粤语") : t(" · 预计需 {0} 可用内存", bytes(model.minimum_available_ram_bytes))}${vision}\n${model.local_artifact && !model.installed ? t("请选择此版本对应的 GGUF 文件导入") : downloadState(model)}${model.error ? t("：{0}", localizeError(model.error)) : ""}`;
       const progress = card.querySelector("progress"); progress.hidden = ![...activeDownloadStates, "paused"].includes(model.state); progress.value = model.progress || 0;
       const signature = `${model.state}:${!!model.has_local_files}:${busy}:${!!engine.available}:${activeDownload?.model_id}:${value.model}:${value.route}`;
       if (card.dataset.signature !== signature) { card.dataset.signature = signature; const actions = card.querySelector(".model-actions"); actions.replaceChildren();

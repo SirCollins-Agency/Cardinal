@@ -511,5 +511,10 @@
  "This workspace no longer exists; refresh workspaces in Agent": "이 워크스페이스가 더 이상 없습니다. Agent에서 워크스페이스를 새로고침하세요",
  "The file no longer exists; refresh the workspace": "파일이 더 이상 없습니다. 워크스페이스를 새로고침하세요",
  "Open Agent and start the engine, then return to the file manager and try again": "먼저 Agent를 열어 엔진을 시작한 뒤 파일 관리자로 돌아와 다시 시도하세요",
- "This file manager uses the old search interface and the system did not pass the search term; use a file manager that supports system document search, or browse the workspace": "이 파일 관리자는 이전 검색 방식을 사용해 시스템이 검색어를 전달하지 않았습니다. 시스템 문서 검색을 지원하는 파일 관리자를 쓰거나 워크스페이스를 직접 둘러보세요"
+ "This file manager uses the old search interface and the system did not pass the search term; use a file manager that supports system document search, or browse the workspace": "이 파일 관리자는 이전 검색 방식을 사용해 시스템이 검색어를 전달하지 않았습니다. 시스템 문서 검색을 지원하는 파일 관리자를 쓰거나 워크스페이스를 직접 둘러보세요",
+ "shared text.txt": "공유한 텍스트.txt",
+ "This device has no system file browser; use the in-app Files page": "이 기기에는 시스템 파일 브라우저가 없습니다. 앱 내 파일 페이지를 사용하세요",
+ "Could not open the system file browser; use the in-app Files page": "시스템 파일 브라우저를 열 수 없습니다. 앱 내 파일 페이지를 사용하세요",
+ "project": "프로젝트",
+ "Could not read the public Documents folder; choose a folder manually": "공용 Documents 폴더를 읽을 수 없습니다. 폴더를 직접 선택하세요"
 }

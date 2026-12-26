@@ -345,7 +345,7 @@ class NativeJsBridge(
     fun openWorkspaceBrowser(workspaceId: String): String = workspaceBrowserAction(workspaceId)
 
     @JavascriptInterface
-    fun recommendedWorkspaceFolder(name: String): String = WorkspaceDocumentsAccess.recommendedFolder(name)
+    fun recommendedWorkspaceFolder(name: String): String = WorkspaceDocumentsAccess.recommendedFolder(context, name)
 
     @JavascriptInterface
     fun refreshWorkspaceDocuments() = WorkspaceDocumentsAccess.refresh(context)

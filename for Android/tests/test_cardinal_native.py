@@ -22,10 +22,10 @@ import cardinal_native as native  # noqa: E402
 class FakeBridge:
     def __init__(self, status=None, verify=None):
         self.status_value = status if status is not None else json.dumps(
-            {"available": True, "version": "cardinal-core/1.0.0"}
+            {"available": True, "version": "cardinal-core/2.1.0"}
         )
         self.verify_value = verify if verify is not None else json.dumps(
-            {"ok": True, "version": "cardinal-core/1.0.0", "events": 0}
+            {"ok": True, "version": "cardinal-core/2.1.0", "events": 0}
         )
 
     def statusJson(self):
@@ -65,7 +65,7 @@ class NativeBridgeTests(unittest.TestCase):
     def test_android_status_and_verification_pass_through(self):
         self.install(FakeBridge())
         self.assertTrue(native.available())
-        self.assertEqual(native.status()["version"], "cardinal-core/1.0.0")
+        self.assertEqual(native.status()["version"], "cardinal-core/2.1.0")
         result = native.verify_thread(b"bundle")
         self.assertTrue(result["ok"])
         self.assertEqual(result["events"], 0)

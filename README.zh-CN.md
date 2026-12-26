@@ -8,7 +8,7 @@
 <p align="center"><strong>你的设备，你的模型，你的规则。</strong><br><em>Consider it handled — then show the proof.</em></p>
 
 <p align="center">
-  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%201.0.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%202.1.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a 与 x86_64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
@@ -16,7 +16,7 @@
 
 Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手机变成私有、本地优先的智能体工作区。它用真实工具规划并执行多步骤任务——文件、PDF、网页、可选 Linux 工具链和 Android 系统操作；开启无障碍服务后，还能按你的要求操作其他应用。模型是可替换的卡匣：你选择的云端 API、局域网里的 Ollama / LocalAI，或通过 llama.cpp 在手机上离线运行的 GGUF 模型。全部打包在一个 APK 中，不需要 Termux 或 root。
 
-**Cardinal 1.0.0** 是本仓库发布的第一个 Cardinal 品牌版本（`com.origin.cardinal`，已签名）。它建立在成熟的开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）之上，使用新的应用 ID 与签名身份重新发布，并加入 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。详见 [docs/](docs/README.md)。
+**Cardinal 2.1.0** 是当前版本（`com.origin.cardinal`，已签名）。它沿用开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）与 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。2.1.0 重点提升对话可靠性：上下文恢复而不是预算耗尽报错、一等支持导入的 GGUF 模型，以及可靠的英文回退与本地化。详见 [docs/](docs/README.md)。
 
 ## 下载 APK
 
@@ -24,7 +24,7 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
   <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20下载%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="下载 Cardinal-android.apk"></a>
 </p>
 
-点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 1.0.0 使用独立包名（`com.origin.cardinal`）和全新签名密钥，可与上游 Agent Workspace 共存，不会覆盖升级上游版本。
+点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 2.1.0 使用独立包名（`com.origin.cardinal`），可直接覆盖升级 Cardinal 1.0.0，并与上游 Agent Workspace 共存，不会覆盖升级上游版本。
 
 - **系统要求：** Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`，推荐）或 `x86_64`，3.5–4 GB 及以上内存级别（推荐 4 GB；3.5–4 GB 手机以 0.8B Q4 模型为主）；纯 32 位系统无法安装。
 - **界面：** 由系统 Android System WebView（Chromium 80+）渲染；WebView 缺失或过旧时会说明原因并引导更新。
@@ -32,7 +32,14 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
 - **更新：** 应用内更新器在启动时及约每 12 小时检查本仓库 Releases，校验 SHA-256、版本号和签名身份后才提示安装。
 - **验证状态：** APK 由本仓库 GitHub Actions 构建并签名，详见 [Release verification](docs/RELEASE.md)；依赖真实设备或无障碍体验的结论在 [docs/BENCHMARKS.md](docs/BENCHMARKS.md) 中如实标注，未把模拟器结果当作真机结果。
 
-## Cardinal 1.0.0 新增内容
+## Cardinal 2.1.0 新增内容
+
+- **小上下文也能可靠对话：** 当请求超出模型上下文窗口（包括工具定义、附件和图片）时，Cardinal 会暂停工具、省略图片并缩短最新消息，附上清晰的恢复说明，而不是以上下文预算错误结束回合。完整对话记录仍保存在本地，用户不会再看到 `model context byte budget exhausted` 失败提示。
+- **英文回退与本地化：** 英文是默认界面语言，也是日文、韩文和繁体中文缺失翻译时的回退；非中文界面不会显示未知错误的原始中文。引擎与 Android 桥接错误、导入的 GGUF 元数据（发布者、许可证和说明）都已本地化。
+- **一等支持导入 GGUF：** 导入的 GGUF 文件通过校验（GGUF 魔数、大小、SHA-256、安全名称）后仍可直接使用，采用 llama.cpp 元数据和聊天模板，模型卡片与错误提示现在清晰可读并已本地化。
+- **回归保护：** CI 新增上下文预算恢复测试（覆盖超长文本、工具定义和图片），以及 Web 本地化目录完整性与回退测试。
+
+### Cardinal 1.0.0 基础
 
 - **品牌与识别系统：** Cardinal 徽标（红衣主教鸟 + 流动 C 形身体）、定制字标、自适应启动图标及单色层，以及 `UNIVERSAL • AGENTIC • TRUSTWORTHY` 组合规范，源文件见 [Cardinal%20Brand%20Kit/](Cardinal%20Brand%20Kit/README.md)。
 - **独立应用身份：** 应用 ID `com.origin.cardinal`，Kotlin/AIDL/JNI 命名空间迁移，应用名 **Cardinal**，仓库链接指向 `SirCollins-Agency/Cardinal`。

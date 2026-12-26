@@ -81,7 +81,7 @@ fn write_text(
     0
 }
 
-/// Static NUL-terminated crate version string, e.g. `cardinal-core/1.0.0`.
+/// Static NUL-terminated crate version string, e.g. `cardinal-core/2.1.0`.
 #[no_mangle]
 pub extern "C" fn cardinal_core_version() -> *const c_char {
     VERSION_C.as_ptr().cast::<c_char>()
@@ -176,7 +176,7 @@ mod tests {
         let version = unsafe { CStr::from_ptr(cardinal_core_version()) }
             .to_str()
             .unwrap();
-        assert_eq!(version, "cardinal-core/1.0.0");
+        assert_eq!(version, "cardinal-core/2.1.0");
         let canonical = [0xa1, 0x61, 0x61, 0x01];
         let unsorted = [0xa2, 0x61, 0x62, 0x01, 0x61, 0x61, 0x02];
         assert_eq!(cardinal_core_is_canonical(canonical.as_ptr(), canonical.len()), 1);
@@ -213,6 +213,6 @@ mod tests {
             .to_str()
             .unwrap();
         assert!(json.contains("\"ok\":false"));
-        assert!(json.contains("cardinal-core/1.0.0"));
+        assert!(json.contains("cardinal-core/2.1.0"));
     }
 }

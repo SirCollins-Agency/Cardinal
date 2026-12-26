@@ -141,7 +141,7 @@ class ProviderChangeCoordinator {
         }
         pending = null
         if (saveFailure != null) {
-            throw Failure("设置未完全保存，引擎正在重新连接：${saveFailure.message ?: "保存失败"}", saveFailure,
+            throw Failure("设置未完全保存，引擎正在重新连接", saveFailure,
                 restartRequested = true, settingsSaved = false)
         }
         if (confirmed?.state == "expired") {

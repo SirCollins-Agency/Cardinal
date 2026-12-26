@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.1.0 — 2026-12-26
+
+Cardinal 2.1.0 (`com.origin.cardinal`, versionCode 20100) makes conversations more dependable
+on small-context models, completes the localized imported-GGUF flow, and makes English the
+default/fallback UI language. It upgrades Cardinal 1.0.0 in place.
+
+### English
+
+- **No context-budget dead ends:** context compaction now has a request-local recovery ladder before giving up. After ordinary history compaction, it pauses tool schemas, omits images, crops old tool results, shortens the latest message (keeping its head and tail), then falls back to a minimal prompt; the full transcript stays stored and the model is told that content was omitted. Even physically tiny budgets produce the smallest honest request for the provider instead of failing locally with `model context byte budget exhausted` or `remaining input token budget cannot fit the latest turn`.
+- **Reliable English fallback and localization:** English is the default UI language and the fallback for missing Japanese, Korean and Traditional Chinese translations; non-Chinese interfaces never show raw Chinese from an unknown error. Engine and Android bridge errors, share filenames, workspace defaults, and imported GGUF metadata (publisher, license, notes) are localized. All 2,998 web strings have Japanese, Korean and Traditional Chinese entries.
+- **Imported GGUF models:** imported GGUF files remain first-class after validation (GGUF magic, size, SHA-256, safe name), use llama.cpp metadata and chat templates, and now show localized model-card metadata and readable error messages for unsafe paths, invalid installation records, invalid names and oversized or invalid files.
+- **Tests:** added `for Android/tests/test_cardinal_context_recovery.py` (oversized text, tools, images and multi-turn budgets) and `for Android/tests/web_i18n.test.cjs` (catalog completeness, English fallback and error localization); both run in the `checks` CI job with the existing 49 Cardinal Python tests.
+
+### 中文
+
+- **不再出现上下文预算死路：** 上下文压缩在放弃前增加了仅作用于当前请求的恢复阶梯：在普通历史压缩之后，依次暂停工具定义、省略图片、裁剪旧工具结果、缩短最新消息（保留开头和结尾），最后退回最小提示词。完整对话记录仍保存在本地，并明确告诉模型内容被省略。即使预算极小，也会向服务商发送最小且诚实告知的请求，而不是在本地以 `model context byte budget exhausted` 或 `remaining input token budget cannot fit the latest turn` 失败。
+- **可靠的英文回退与本地化：** 英文是默认界面语言，也是日文、韩文和繁体中文缺失翻译时的回退；非中文界面不会显示未知错误的原始中文。引擎与 Android 桥接错误、分享文件名、工作区默认值以及导入 GGUF 的元数据（发布者、许可证、说明）均已本地化。全部 2,998 条 Web 文案都有日文、韩文和繁体中文翻译。
+- **一等支持导入 GGUF：** 导入的 GGUF 文件通过校验（GGUF 魔数、大小、SHA-256、安全名称）后可继续直接使用，采用 llama.cpp 元数据和聊天模板；模型卡片元数据已本地化，路径不安全、安装记录无效、名称无效、文件过大或无效等错误均有清晰提示。
+- **测试：** 新增 `for Android/tests/test_cardinal_context_recovery.py`（超长文本、工具、图片和多轮预算）与 `for Android/tests/web_i18n.test.cjs`（翻译目录完整性、英文回退和错误本地化）；两者都与现有 49 项 Cardinal Python 测试一起在 `checks` CI 任务中运行。
+
+---
+
 ## 1.0.0 — 2026-12-26
 
 First Cardinal release (`com.origin.cardinal`, versionCode 10000), built on the

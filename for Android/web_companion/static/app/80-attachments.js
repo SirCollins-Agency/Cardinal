@@ -499,7 +499,7 @@
       checkbox.addEventListener("change", () => { shareSelection.set(item.id, checkbox.checked); syncImportControls(); });
       const body = document.createElement("div"); body.className = "import-row-body";
       const title = document.createElement("strong"); title.textContent = item.name || t("附件");
-      const status = document.createElement("small"); status.textContent = `${formatBytes(item.size || 0)} · ${item.error || stateNames[item.state] || t("等待导入")}`;
+      const status = document.createElement("small"); status.textContent = `${formatBytes(item.size || 0)} · ${item.error ? localizeError(item.error) : stateNames[item.state] || t("等待导入")}`;
       body.append(title, status); row.append(checkbox, body); elements.shareInboxList.append(row);
     }
     syncImportControls(); updateImportNotice();
@@ -522,7 +522,7 @@
         if (snapshot.capture_error) pageStatus(elements.shareInboxStatus, localizeError(String(snapshot.capture_error)), true);
       }
       renderShareInbox(); renderImportUploads(); renderAttachments(); syncControls();
-    } catch (error) { pageStatus(elements.shareInboxStatus, error.message, true); }
+    } catch (error) { pageStatus(elements.shareInboxStatus, localizeError(error.message), true); }
     finally { refreshingImports = false; }
   }
 
@@ -537,7 +537,7 @@
       if (!result.ok) throw new Error(localizeError(result.error) || t("无法导入附件"));
       importWatch = { ids, sessionId: session.id };
       pageStatus(elements.shareInboxStatus, t("正在添加到「{0}」...", sessionTitle(session.id))); refreshShareInbox();
-    } catch (error) { pageStatus(elements.shareInboxStatus, error.message, true); }
+    } catch (error) { pageStatus(elements.shareInboxStatus, localizeError(error.message), true); }
   }
 
   function discardShares() {
@@ -548,7 +548,7 @@
       const result = JSON.parse(bridge.discardShareInbox(JSON.stringify({ item_ids: ids })));
       if (!result.ok) throw new Error(localizeError(result.error) || t("无法丢弃附件"));
       refreshShareInbox();
-    } catch (error) { pageStatus(elements.shareInboxStatus, error.message, true); }
+    } catch (error) { pageStatus(elements.shareInboxStatus, localizeError(error.message), true); }
   }
 
   async function exportConversation() {

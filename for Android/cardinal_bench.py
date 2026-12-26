@@ -1,4 +1,4 @@
-"""Reproducible evidence harness for Cardinal 1.0.0 (stdlib only).
+"""Reproducible evidence harness for Cardinal 2.1.0 (stdlib only).
 
 What it does measure on the machine that runs it:
 

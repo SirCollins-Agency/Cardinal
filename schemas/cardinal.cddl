@@ -1,4 +1,4 @@
--- Cardinal 1.0.0 CDDL schema (RFC 8610) for internal canonical-CBOR records.
+-- Cardinal 2.1.0 CDDL schema (RFC 8610) for internal canonical-CBOR records.
 -- Encoding is deterministic CBOR (RFC 8949 Section 4.2.1); integer keys are used internally.
 
 envelope-version = "cardinal-envelope/1"

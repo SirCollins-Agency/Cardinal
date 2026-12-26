@@ -3,14 +3,15 @@
 ## Artifacts
 
 - Package ID: `com.origin.cardinal`
-- Version: `1.0.0` (`versionCode 10000`)
+- Version: `2.1.0` (`versionCode 20100`)
 - Asset name: `Cardinal-android.apk`
 - Stable download URL:
   `https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk`
 - Minimum Android: 8.0 (API 26)
 - ABIs: `arm64-v8a`, `x86_64`
-- Signing: Cardinal's own fresh release key (not upstream Agent Workspace). Cardinal 1.0.0 installs
-  side by side with upstream builds.
+- Signing: Cardinal's own release key (not upstream Agent Workspace). Cardinal 2.1.0 keeps the
+  package and signing identity of Cardinal 1.0.0, so it upgrades 1.0.0 in place, and installs side
+  by side with upstream builds.
 
 ## CI flow (`.github/workflows/android.yml`)
 
@@ -18,8 +19,9 @@ Pushes and pull requests to paths under `for Android/**`, `cardinal-core-rust/**
 `schemas/**`, `Cardinal Brand Kit/**`, `NOTICE`, `README*`, `CHANGELOG.md`, `pyproject.toml`,
 `uv.lock` run:
 
-1. `checks` — Python compile check, JS parse check, official skill-pack validation, Python
-   Cardinal tests (`test_cardinal_*.py`).
+1. `checks` — Python compile check, JS parse check, web localization checks
+   (`tests/web_i18n.test.cjs`), official skill-pack validation, Python Cardinal tests
+   (`test_cardinal_*.py`, including context-recovery tests).
 2. `rust` — `cargo test` including cross-language golden vectors and FFI tests.
 3. `android` — installs Rust Android targets, Android SDK 36 / build-tools 35.0.0 / NDK
    27.3.13750724 / CMake 3.22.1, prepares pinned llama.cpp and OpenCL assets, builds the debug APK
@@ -33,7 +35,7 @@ Manual `workflow_dispatch` with `signed_release=true` additionally runs:
    config), then checks 16 KB page alignment of native libraries.
 5. `release` — downloads the `android-build` artifact, selects the release APK, verifies it with
    `apksigner verify --verbose --print-certs`, computes SHA-256 and byte size, and creates or
-   updates GitHub Release `v1.0.0` with `Cardinal-android.apk` and notes containing the digest and
+   updates GitHub Release `v2.1.0` with `Cardinal-android.apk` and notes containing the digest and
    size.
 
 Required repository secrets (never committed):
@@ -80,7 +82,7 @@ unzip -l Cardinal-android.apk | grep -E 'lib/(arm64-v8a|x86_64)/libcardinal_core
 
 Expected facts to verify:
 
-- `package: name='com.origin.cardinal'`, `versionCode='10000'`, `versionName='1.0.0'`
+- `package: name='com.origin.cardinal'`, `versionCode='20100'`, `versionName='2.1.0'`
 - certificate is Cardinal's release key, not an upstream or debug key
 - both `lib/arm64-v8a/libcardinal_core.so` and `lib/x86_64/libcardinal_core.so` are present
 - SHA-256 matches release notes

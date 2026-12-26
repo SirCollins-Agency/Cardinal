@@ -36,7 +36,7 @@ import cardinal_cbor as cbor
 import cardinal_native
 
 FABRIC_VERSION = "cardinal-fabric/1"
-PRODUCT_VERSION = "1.0.0"
+PRODUCT_VERSION = "2.1.0"
 PRIVACY_RANK = {"local_only": 0, "allow_lan": 1, "allow_cloud": 2}
 TASKS = frozenset({"chat", "phone", "summary", "subagent", "embedding", "speech", "vision", "research"})
 CAPABILITIES = frozenset({

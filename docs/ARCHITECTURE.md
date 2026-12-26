@@ -36,8 +36,9 @@ The upstream 2.9.0 runtime is preserved behind the new package and signing ident
 rewritten. The package/namespace moved from `com.agentworkspace.mobile` to
 `com.origin.cardinal`; JNI symbols, resource paths, updater URLs and issue links were renamed.
 A few internal wire identifiers are intentionally retained for compatibility (for example the
-pairing URI scheme and mDNS service type documented in the desktop-pairing docs). Cardinal 1.0.0
-uses a fresh package and signing key, so it installs side by side with upstream builds.
+pairing URI scheme and mDNS service type documented in the desktop-pairing docs). Cardinal 2.1.0
+keeps Cardinal 1.0.0's package and signing key, so it upgrades 1.0.0 in place and installs side by
+side with upstream builds.
 
 ## Rust runtime integration
 
@@ -89,7 +90,7 @@ stores credential references, not raw keys.
     builds debug APK, asserts both `arm64-v8a` and `x86_64` `libcardinal_core.so` entries, runs
     Kotlin JVM tests, optionally builds the signed release, uploads artifacts.
   - `release` (manual `signed_release=true`): verifies the signed APK with `apksigner`, computes
-    SHA-256/size, and publishes the `v1.0.0` GitHub Release with `Cardinal-android.apk`.
+    SHA-256/size, and publishes the `v2.1.0` GitHub Release with `Cardinal-android.apk`.
 - Local host runs cannot build the APK without Android SDK/Gradle; see [RELEASE.md](RELEASE.md).
 
 ## Packages not adoped in 1.0

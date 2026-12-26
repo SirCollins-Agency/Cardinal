@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import com.origin.cardinal.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,7 +66,7 @@ class ShareInboxController private constructor(private val context: Context) {
             try {
                 require(uris.isNotEmpty() || text != null) { "分享内容不可读取" }
                 val sources = mutableListOf<InboxSource>()
-                text?.let { sources.add(InboxSource("分享的文字.txt", text = it)) }
+                text?.let { sources.add(InboxSource(UiText.of(context, "分享的文字.txt", "shared text.txt"), text = it)) }
                 uris.distinct().forEachIndexed { index, uri -> sources.add(source(uri, defaultType, index)) }
                 val added = store.capture(batchId, sources)
                 captureFailure = warning

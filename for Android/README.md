@@ -1,14 +1,14 @@
-# Cardinal for Android 1.0.0
+# Cardinal for Android 2.1.0
 
 > Cardinal for Android is a rebranded and extended fork of [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) 2.9.0 (Apache-2.0). The package is `com.origin.cardinal`, signed with Cardinal's own release key. See the repository root [README](../README.md), [NOTICE](../NOTICE) and [docs/](../docs/README.md) for the Cardinal release, Intelligence Fabric and build/signing pipeline. The Chinese feature notes below describe the inherited Android runtime and remain accurate unless a Cardinal section says otherwise.
 
-> Cardinal 1.0.0 additions on top of the inherited 2.9.0 runtime (Android 8.0+/API 26+, 3.5–4 GB+ RAM class, 4 GB recommended): the Rust `cardinal-core-rust` crate is cross-compiled for `arm64-v8a` and `x86_64`, linked into `libcardinal_core.so`, loaded at engine start and invoked for `.cardinal-thread`/canonical-CBOR verification; arbitrary validated GGUF imports use llama.cpp metadata/chat templates; chat start no longer fails on preflight memory estimates, with CPU/smaller-context retries down to 512 tokens. See [docs/](../docs/README.md).
+> Cardinal 2.1.0 additions on top of the inherited 2.9.0 runtime (Android 8.0+/API 26+, 3.5–4 GB+ RAM class, 4 GB recommended): context-budget recovery pauses tools, omits images and shortens the latest message rather than ending a turn with a context error; imported GGUF models show localized metadata and readable errors; English is the default and fallback UI language. Cardinal 1.0.0 added the Rust `cardinal-core-rust` crate cross-compiled for `arm64-v8a` and `x86_64`, linked into `libcardinal_core.so`, loaded at engine start and invoked for `.cardinal-thread`/canonical-CBOR verification; arbitrary validated GGUF imports use llama.cpp metadata/chat templates; chat start no longer fails on preflight memory estimates, with CPU/smaller-context retries down to 512 tokens. See [docs/](../docs/README.md).
 
 这是独立 Android APK 工程：Kotlin + WebView 界面、Chaquopy Python 3.12 运行时、私有 SQLite 事件库，以及 Android 原生无障碍动作桥。正常安装和使用 APK 不需要另装 Termux。旧 Termux 启动脚本是另一种开发宿主，不能据此推断 APK 已具有桌面程序或全部 Linux 工具。
 
 模型、工作流、工具链、定时任务和设备诊断均在二级菜单。云模型凭据按服务来源存入 Android Keystore；可选模型文件和任务状态位于应用私有目录。升级应保留同一签名和 applicationId，并使用覆盖安装；卸载或清除应用数据会删除这些数据。
 
-> 状态：Cardinal 1.0.0（继承上游 Android 运行时 2.9.0 的功能基线；更新内容见仓库根目录的 CHANGELOG.md）。Cardinal 1.0.0 使用新的包名与签名，可与上游 Agent Workspace 并行安装；卸载或清除应用数据会删除对话、设置和应用私有目录中的工作区。
+> 状态：Cardinal 2.1.0（继承上游 Android 运行时 2.9.0 的功能基线；更新内容见仓库根目录的 CHANGELOG.md）。Cardinal 2.1.0 可直接覆盖升级 Cardinal 1.0.0，并与上游 Agent Workspace 并行安装；卸载或清除应用数据会删除对话、设置和应用私有目录中的工作区。
 
 ## 功能概览
 

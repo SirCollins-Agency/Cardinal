@@ -511,5 +511,10 @@
  "This workspace no longer exists; refresh workspaces in Agent": "このワークスペースはもうありません。Agent でワークスペースを更新してください",
  "The file no longer exists; refresh the workspace": "ファイルはもうありません。ワークスペースを更新してください",
  "Open Agent and start the engine, then return to the file manager and try again": "先に Agent を開いてエンジンを起動し、ファイルマネージャーに戻ってからやり直してください",
- "This file manager uses the old search interface and the system did not pass the search term; use a file manager that supports system document search, or browse the workspace": "このファイルマネージャーは古い検索方式を使っているため、システムから検索語が渡されませんでした。システムの文書検索に対応したファイルマネージャーを使うか、ワークスペースを直接閲覧してください"
+ "This file manager uses the old search interface and the system did not pass the search term; use a file manager that supports system document search, or browse the workspace": "このファイルマネージャーは古い検索方式を使っているため、システムから検索語が渡されませんでした。システムの文書検索に対応したファイルマネージャーを使うか、ワークスペースを直接閲覧してください",
+ "shared text.txt": "共有テキスト.txt",
+ "This device has no system file browser; use the in-app Files page": "この端末にはシステムのファイルブラウザーがありません。アプリ内の「ファイル」ページを使用してください",
+ "Could not open the system file browser; use the in-app Files page": "システムのファイルブラウザーを開けませんでした。アプリ内の「ファイル」ページを使用してください",
+ "project": "プロジェクト",
+ "Could not read the public Documents folder; choose a folder manually": "公開の Documents フォルダーを読み取れませんでした。フォルダーを手動で選択してください"
 }

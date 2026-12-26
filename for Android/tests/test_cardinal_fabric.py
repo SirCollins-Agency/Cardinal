@@ -463,7 +463,7 @@ class BenchTests(unittest.TestCase):
     def test_report_is_honest_and_verifiable(self):
         report = bench.collect(iterations=40, graph_nodes=12)
         self.assertEqual(report["report_version"], bench.REPORT_VERSION)
-        self.assertEqual(report["product_version"], "1.0.0")
+        self.assertEqual(report["product_version"], "2.1.0")
         host = report["evidence"]["host"]
         self.assertIn("not an Android device", host["cbor"]["evidence_class"])
         self.assertTrue(host["graph"]["chain_ok"])

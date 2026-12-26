@@ -65,7 +65,9 @@ jobs:
           node --check "$RUNNER_TEMP/app.js"
       - name: Official skill pack is valid
         run: python "for Android/publish_skills.py" build
-      - name: Cardinal Python tests (memory, fabric, graph, GGUF import)
+      - name: Web localization checks
+        run: node "for Android/tests/web_i18n.test.cjs"
+      - name: Cardinal Python tests (memory, fabric, graph, GGUF import, context recovery)
         run: python -W error::ResourceWarning -m unittest discover -s "for Android/tests" -p "test_cardinal_*.py" -v
 
   rust:
@@ -197,9 +199,9 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs Cardinal-android.apk
           SHA256="$(sha256sum Cardinal-android.apk | awk '{print $1}')"
           SIZE="$(stat -c%s Cardinal-android.apk)"
-          TAG="v1.0.0"
+          TAG="v2.1.0"
           NOTES="$(cat <<EOF
-          Cardinal 1.0.0 (universal adaptive agent for Android)
+          Cardinal 2.1.0 (universal adaptive agent for Android)
 
           - Package: com.origin.cardinal
           - APK: Cardinal-android.apk
@@ -207,15 +209,16 @@ jobs:
           - Size: $SIZE bytes
           - Supported ABIs: arm64-v8a, x86_64
           - Minimum Android: 8.0 (API 26)
+          - Highlights: context-budget recovery without terminal context errors; English default/fallback localization; first-class imported GGUF labels and errors
 
           Built from commit $GITHUB_SHA by GitHub Actions and verified with apksigner.
           On-device benchmarks are not claimed here; see docs/BENCHMARKS.md for the measurement policy.
           EOF
           )"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Cardinal 1.0.0" --notes "$NOTES"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Cardinal 2.1.0" --notes "$NOTES"
             gh release upload "$TAG" Cardinal-android.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" Cardinal-android.apk --repo "$GITHUB_REPOSITORY" \
-              --title "Cardinal 1.0.0" --notes "$NOTES" --target "$GITHUB_SHA"
+              --title "Cardinal 2.1.0" --notes "$NOTES" --target "$GITHUB_SHA"
           fi

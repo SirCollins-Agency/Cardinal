@@ -34,7 +34,7 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
 
 ## Cardinal 2.2.0 新增内容
 
-- **Fabric 隐私与端点加固：** `loopback_openai.enabled` 在 `/v1/models`、`/v1/chat/completions` 和 `openai_chat()` 中统一生效；敏感输入扫描覆盖完整请求载荷，超大请求按 fail-closed 归入 `local_only`；`needs_tools` 在 Python 与 Rust 中要求 `tools` 能力；端点策略按通道执行（云端必须 HTTPS，回环仅限设备内传输，HTTP 不得携带凭据，私有局域网 HTTP 仅允许私有地址）。
+- **Fabric 隐私与端点加固：** `loopback_openai.enabled` 在 `/v1/models`、`/v1/chat/completions` 和 `openai_chat()` 中统一生效（`/v1/*` 是单独的可选 OpenAI 兼容翻译接口，正常应用对话仍走 runner/provider 边界）；敏感输入扫描覆盖完整请求载荷，超大请求按 fail-closed 归入 `local_only`；`needs_tools` 在 Python 与 Rust 中要求 `tools` 能力；端点策略按通道执行（云端必须 HTTPS，回环仅限设备内传输，HTTP 不得携带凭据，私有局域网 HTTP 仅允许私有地址）。
 - **图与 `.cardinal-thread` 完整性：** `verify_chain()` 校验 SQL 元数据与签名信封一致，审计与投影重建采用已验证值；`validate_thread()` 将节点/边投影绑定到回放事件，并与 Rust 校验一致（规范化外层 CBOR、必填非负时间戳、拒绝伪造标签/边）；TTL 可见性在 `get_node`、`edges`、`neighbors` 中一致；`forget(cascade=False)` 不再删除关联边。
 - **导入 GGUF 与更快的对话启动：** 导入的 GGUF 模型出现在 Fabric 注册表中并支持 `on-device/<id>` 覆盖；空白、仅系统、仅助手或仅工具的本地历史会生成合法的助手轮次，而不是报“需要用户问题”；上下文规划延迟到首次需要时并在后台线程执行，启动对话不再被同步原生扫描阻塞。
 - **MCP/UTCP 与扩展：** 扩展页面列出工作区 MCP 声明、自定义工具、OpenAPI 文件及经校验的 UTCP 声明，展示授权状态、配置错误与运行时状态，不再是空白占位；所有能力仍需主动启用并保持 fail-closed。

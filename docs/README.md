@@ -8,7 +8,7 @@ inventory with explicit consent, and verified graph/thread integrity.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — component map, data flow, runtime boundaries.
 - [INTELLIGENCE_FABRIC.md](INTELLIGENCE_FABRIC.md) — model registry, explainable routing and
-  OpenAI-compatible loopback translation.
+  the separate opt-in OpenAI-compatible loopback translation surface.
 - [GRAPH.md](GRAPH.md) — SQLite event-sourced graph, typed projections, TTL, blobs and
   `.cardinal-thread` bundles.
 - [CBOR.md](CBOR.md) — deterministic CBOR encoding rules and golden vectors.

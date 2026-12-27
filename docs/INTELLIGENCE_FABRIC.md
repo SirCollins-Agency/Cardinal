@@ -5,10 +5,11 @@ explainable router. It does not run inference. It describes every lane the app c
 request constraints, returns a decision with explicit reasons and rejected alternatives, and records
 the decision in the graph's hash-chained audit log.
 
-Implementation: `for Android/cardinal_fabric.py`, with HTTP routes in
-`for Android/mobile_management.py` (authenticated `/mobile/fabric/*`) and a loopback
-OpenAI-compatible surface in `for Android/mobile_gateway.py` (`/v1/models`,
-`/v1/chat/completions`).
+Implementation: `for Android/cardinal_fabric.py`, with management routes in
+`for Android/mobile_management.py` (authenticated `/mobile/fabric/*`) and a separate, opt-in
+loopback OpenAI-compatible translation surface in `for Android/mobile_gateway.py` (`/v1/models`,
+`/v1/chat/completions`). Normal Cardinal chats do not use `/v1/*`; they stay on the app
+runner/provider boundary described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Lanes
 
@@ -77,7 +78,11 @@ Decisions are deterministic for the same registry, config and request inputs.
 Provider API keys are stored separately through the existing Keystore-backed credential store under
 `cardinal-fabric:<provider_id>`; config only stores references.
 
-## Loopback OpenAI-compatible translation
+## Loopback OpenAI-compatible translation (separate opt-in surface)
+
+These routes are intentionally outside the normal app chat path: they exist for external
+OpenAI-compatible loopback clients, are disabled unless `loopback_openai.enabled` is true, and do
+not replace the runner/provider boundary used by Cardinal's own conversations.
 
 `/v1/models` lists the alias and available lanes. `/v1/chat/completions`:
 

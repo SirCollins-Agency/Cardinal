@@ -76,7 +76,12 @@ and guarded with `catch_unwind`.
 ## Networking and privacy boundaries
 
 The embedded engine listens on loopback only with a per-launch token; the WebView talks to it
-through the local gateway. `local_only` privacy mode only allows the on-device lane. LAN and cloud
+through the local gateway. Normal Cardinal conversations stay on the app's runner/provider
+boundary (WebView → local gateway → agent runner → selected provider) and do not route through
+`/v1/*`. Those two paths are a separate, opt-in OpenAI-compatible translation surface in
+`for Android/mobile_gateway.py`, disabled by default and active only when `loopback_openai.enabled`
+is set; they exist for external loopback clients, not for the app's own chat UI. `local_only`
+privacy mode only allows the on-device lane. LAN and cloud
 providers are opt-in and represented by configurable lanes with explicit reasons in fabric routing
 decisions. API keys are stored through the Android Keystore-backed credential store; fabric config
 stores credential references, not raw keys.

@@ -36,7 +36,7 @@ import cardinal_cbor as cbor
 import cardinal_native
 
 FABRIC_VERSION = "cardinal-fabric/1"
-PRODUCT_VERSION = "2.1.0"
+PRODUCT_VERSION = "2.2.0"
 PRIVACY_RANK = {"local_only": 0, "allow_lan": 1, "allow_cloud": 2}
 TASKS = frozenset({"chat", "phone", "summary", "subagent", "embedding", "speech", "vision", "research"})
 CAPABILITIES = frozenset({
@@ -62,7 +62,7 @@ CANDIDATE_MODELS: tuple[dict[str, Any], ...] = (
         "status": "evaluation-only",
         "tags": ["qwen3_5", "tool-calling", "agentic", "gguf"],
         "notes": "Official QVAC GGUF repository verified; imag/instruct projector and runtime "
-                 "compatibility not yet audited, so 1.0 does not pin or download it.",
+                 "compatibility not yet audited, so Cardinal does not pin or download it.",
     },
     {
         "model_id": "botpsy-0.8b-q8-0",
@@ -116,7 +116,7 @@ CANDIDATE_MODELS: tuple[dict[str, Any], ...] = (
         "status": "runtime-not-integrated",
         "tags": ["rwkv7", "llama.cpp", "text-classification"],
         "notes": "GGUF verified, but the model is a decision/classification head rather than a "
-                 "chat agent; requiring a separate runtime path. Not selectable in 1.0.",
+                 "chat agent; requiring a separate runtime path. Not selectable.",
     },
 )
 
@@ -146,22 +146,75 @@ def _model_name(value: Any) -> str:
     return value
 
 
-def _endpoint(value: Any, *, allow_loopback: bool = True) -> str:
+def _is_lan_private_host(host: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """RFC1918 IPv4 or ULA IPv6 addresses that may use plain HTTP on the LAN."""
+    if isinstance(host, ipaddress.IPv6Address) and host.ipv4_mapped is not None:
+        host = host.ipv4_mapped
+    if isinstance(host, ipaddress.IPv4Address):
+        octets = host.packed
+        return (
+            octets[0] == 10
+            or (octets[0] == 172 and 16 <= octets[1] <= 31)
+            or (octets[0] == 192 and octets[1] == 168)
+        )
+    return (int(host) >> 121) == 0x7E
+
+
+def _endpoint(value: Any, *, lane: str) -> str:
     if not isinstance(value, str) or len(value) > 512:
         raise FabricError("provider endpoint must be a URL string")
-    parsed = urllib.parse.urlsplit(value.strip())
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise FabricError("provider endpoint must be http(s) with a host")
-    if parsed.username or parsed.password:
-        raise FabricError("provider endpoint must not embed credentials; use api_key_ref")
-    if parsed.query or parsed.fragment:
+    raw = value.strip()
+    if not raw or "?" in raw or "#" in raw:
         raise FabricError("provider endpoint must not contain a query or fragment")
     try:
-        host = ipaddress.ip_address(parsed.hostname)
+        parsed = urllib.parse.urlsplit(raw)
+        _ = parsed.port
+    except ValueError as exc:
+        raise FabricError("provider endpoint has an invalid host or port") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise FabricError("provider endpoint must be http(s) with a host")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise FabricError("provider endpoint must not embed credentials; use api_key_ref")
+    authority = parsed.netloc
+    if authority.startswith("["):
+        if "]" not in authority or authority.split("]", 1)[1] == ":":
+            raise FabricError("provider endpoint has an invalid port")
+    elif authority.endswith(":"):
+        raise FabricError("provider endpoint has an invalid port")
+    hostname = parsed.hostname.lower().rstrip(".")
+    try:
+        host: ipaddress.IPv4Address | ipaddress.IPv6Address | None = ipaddress.ip_address(hostname)
     except ValueError:
         host = None
-    if host is not None and not allow_loopback and (host.is_loopback or host.is_unspecified):
-        raise FabricError("endpoint is not allowed")
+    if isinstance(host, ipaddress.IPv6Address) and host.ipv4_mapped is not None:
+        host = host.ipv4_mapped
+    loopback_name = hostname == "localhost" or hostname.endswith(".localhost")
+    if loopback_name or (host is not None and (
+        host.is_loopback or host.is_unspecified or host.is_link_local or host.is_multicast
+    )):
+        # Loopback endpoints are reserved for the app's own embedded runtime (/v1 surface).
+        raise FabricError("provider endpoint may not be loopback or unspecified")
+    if host is not None and lane != "lan" and (
+        isinstance(host, ipaddress.IPv6Address)
+        and (int(host) >> 121) == 0x7E
+        or isinstance(host, ipaddress.IPv4Address)
+        and (
+            host.packed[0] == 10
+            or (host.packed[0] == 172 and 16 <= host.packed[1] <= 31)
+            or (host.packed[0] == 192 and host.packed[1] == 168)
+        )
+    ):
+        raise FabricError("cloud provider endpoint may not be a private address")
+    if lane == "cloud":
+        if parsed.scheme != "https":
+            raise FabricError("cloud provider endpoint must use HTTPS")
+        if hostname.endswith(".local") or hostname.endswith(".internal"):
+            raise FabricError("cloud provider endpoint may not be a local network name")
+    elif parsed.scheme == "http":
+        # Plain HTTP is only for a private LAN address (for example Ollama at
+        # http://192.168.1.20:11434/v1), never for public hosts or loopback.
+        if host is None or not _is_lan_private_host(host):
+            raise FabricError("provider HTTP endpoint must be a private LAN address")
     path = parsed.path.rstrip("/")
     return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
@@ -176,7 +229,7 @@ def normalize_provider(raw: Any) -> dict[str, Any]:
     lane = raw.get("lane")
     if lane not in PROVIDER_LANES:
         raise FabricError("provider lane must be lan or cloud")
-    endpoint = _endpoint(raw.get("endpoint"))
+    endpoint = _endpoint(raw.get("endpoint"), lane=lane)
     models_raw = raw.get("models")
     if isinstance(models_raw, str):
         models_raw = [models_raw]
@@ -194,12 +247,10 @@ def normalize_provider(raw: Any) -> dict[str, Any]:
             capabilities.append(item)
     api_key_ref = raw.get("api_key_ref")
     if api_key_ref is not None:
-        api_key_ref = _identifier("api_key_ref", api_key_ref) if isinstance(api_key_ref, str) and _IDENTIFIER.match(str(api_key_ref)) else None
-        if api_key_ref is None:
-            # References may use uppercase vault aliases; accept a conservative pattern.
-            if not isinstance(raw.get("api_key_ref"), str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", raw["api_key_ref"]):
-                raise FabricError("api_key_ref must be a credential reference name, not a secret")
-            api_key_ref = raw["api_key_ref"]
+        if not isinstance(api_key_ref, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", api_key_ref):
+            raise FabricError("api_key_ref must be a credential reference name, not a secret")
+    if api_key_ref and endpoint.startswith("http://"):
+        raise FabricError("API credentials may not be sent over plain HTTP")
     return {
         "id": provider_id,
         "name": str(raw.get("name") or provider_id)[:80],
@@ -350,6 +401,40 @@ def build_registry(manager: Any = None, config: Mapping[str, Any] | None = None)
             "state": state.get("state", "not_installed"),
             "catalog_verified": True,
         })
+    catalog_ids = {item["model_id"] for item in on_device}
+    for model_id, record in sorted(snapshot_models.items()):
+        if model_id in catalog_ids:
+            continue
+        if record.get("kind") not in {None, "model"}:
+            continue
+        if not record.get("local_import") and record.get("state") is None and not record.get("installed"):
+            # A foreign snapshot entry that does not look like an imported GGUF model is ignored.
+            if not record.get("filename"):
+                continue
+        capabilities = ["tools", "structured_output"]
+        if record.get("supports_vision"):
+            capabilities += ["vision", "multimodal"]
+        on_device.append({
+            "model_id": model_id,
+            "title": record.get("title") or model_id,
+            "lane": "on_device",
+            "runtime": "llama.cpp",
+            "kind": "model",
+            "role_family": "chat",
+            "quantization": record.get("quantization"),
+            "size_bytes": record.get("size_bytes"),
+            "minimum_available_ram_bytes": int(
+                record.get("minimum_available_ram_bytes")
+                or (record.get("size_bytes") or 0) + 512 * 1024 * 1024
+            ),
+            "license": record.get("license"),
+            "capabilities": sorted(set(capabilities)),
+            "supports_vision": bool(record.get("supports_vision")),
+            "installed": bool(record.get("installed", False)),
+            "state": record.get("state", "not_installed"),
+            "catalog_verified": False,
+            "local_import": bool(record.get("local_import", True)),
+        })
     normalized = normalize_config(config) if config is not None else normalize_config(DEFAULT_CONFIG)
     return {
         "fabric_version": FABRIC_VERSION,
@@ -384,6 +469,8 @@ def _prompt_profile(request: Mapping[str, Any]) -> tuple[bool, list[str], list[s
     if sensitive and "sensitive_input" not in requires:
         reasons.append("sensitive_input")
     needs_tools = "tools" in requires or bool(request.get("needs_tools"))
+    if needs_tools and "tools" not in requires:
+        requires.append("tools")
     return sensitive, sorted(set(requires)), reasons + (["tools_requested"] if needs_tools else [])
 
 
@@ -625,27 +712,63 @@ def route_request(
 
 
 # --------------------------------------------------------------------------- OpenAI-compatible loopback
-def _message_text(payload: Mapping[str, Any]) -> str:
+class _PayloadTooLarge(FabricError):
+    """The request text exceeds the full-scan budget; routing must fail closed to local."""
+
+
+def _content_text(content: Any) -> list[str]:
+    if isinstance(content, str):
+        return [content]
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, Mapping) and part.get("type") in {"text", "input_text"}:
+                parts.append(str(part.get("text") or part.get("content") or ""))
+            elif isinstance(part, Mapping) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+        return parts
+    if isinstance(content, Mapping):
+        return _content_text(list(content.values()))
+    return []
+
+
+def _message_text(payload: Mapping[str, Any], *, max_bytes: int | None = None) -> str:
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
         raise FabricError("messages must be a non-empty list")
-    chunks = []
+    chunks: list[str] = []
+    total = 0
+    oversized = False
     for message in messages:
         if not isinstance(message, Mapping):
             raise FabricError("each message must be an object")
         role = message.get("role", "user")
         if role not in {"system", "user", "assistant", "tool", "developer"}:
             raise FabricError("unsupported message role")
-        content = message.get("content")
-        if isinstance(content, str):
-            chunks.append(content)
-        elif isinstance(content, list):
-            for part in content:
-                if isinstance(part, Mapping) and part.get("type") == "text":
-                    chunks.append(str(part.get("text") or ""))
-        if sum(len(item) for item in chunks) > 65536:
-            break
-    return "\n".join(chunks)[-16384:]
+        piece = list(_content_text(message.get("content")))
+        tool_calls = message.get("tool_calls")
+        if isinstance(tool_calls, list):
+            for call in tool_calls:
+                if isinstance(call, Mapping):
+                    function = call.get("function")
+                    if isinstance(function, Mapping):
+                        piece.extend(
+                            str(function.get(key) or "") for key in ("name", "arguments")
+                        )
+        for text in piece:
+            if max_bytes is not None:
+                total += len(text.encode("utf-8"))
+                if total > max_bytes:
+                    oversized = True
+                    chunks = []
+                    continue
+            if not oversized:
+                chunks.append(text)
+    if oversized:
+        raise _PayloadTooLarge("request text exceeds the scan budget")
+    return "\n".join(chunks)
 
 
 def default_transport(url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> tuple[int, bytes]:
@@ -679,17 +802,35 @@ def openai_chat(
     if not isinstance(payload, Mapping):
         return 400, {"error": {"message": "request body must be a JSON object", "type": "invalid_request_error"}}
     normalized = normalize_config(config) if config is not None else normalize_config(DEFAULT_CONFIG)
+    if not normalized["loopback_openai"]["enabled"]:
+        return 403, {"error": {
+            "message": "the OpenAI-compatible loopback endpoint is disabled in Fabric settings",
+            "type": "cardinal_policy_error", "code": "loopback_disabled",
+        }}
     alias = normalized["loopback_openai"]["model_alias"]
     model = payload.get("model")
     if not isinstance(model, str) or not model:
         return 400, {"error": {"message": "model is required", "type": "invalid_request_error"}}
+    oversized = False
     try:
-        prompt_text = _message_text(payload)
+        prompt_text = _message_text(payload, max_bytes=MAX_REQUEST_BYTES)
+    except _PayloadTooLarge:
+        # If the request is too large to scan completely, fail closed to local routing
+        # instead of accepting a partially scanned (truncated) prompt.
+        prompt_text = ""
+        oversized = True
     except FabricError as exc:
         return 400, {"error": {"message": str(exc), "type": "invalid_request_error"}}
     context = dict(route_context or {})
-    if not context.get("prompt"):
+    if context.get("prompt"):
+        context["prompt"] = str(context["prompt"]) + (("\n" + prompt_text) if prompt_text else "")
+    else:
         context["prompt"] = prompt_text
+    if isinstance(payload.get("tools"), list) and payload["tools"]:
+        # A request offering tools requires a lane/provider that supports tool calling.
+        context["needs_tools"] = True
+    if oversized:
+        context["sensitive"] = True
     decision: dict[str, Any]
     if model in {alias, "auto", "cardinal-auto"}:
         try:
@@ -723,8 +864,9 @@ def openai_chat(
             config=normalized, manager=manager, graph=graph,
         )
         if decision["provider_id"] != provider_id or decision["status"] != "selected":
+            code = "capability_missing" if decision["status"] == "capability_missing" else "provider_not_ready"
             return 409, {"error": {"message": "provider/model is not ready under current constraints",
-                                   "type": "cardinal_route_error", "code": "provider_not_ready"},
+                                   "type": "cardinal_route_error", "code": code},
                          "cardinal": {"decision": decision}}
         lane = decision["lane"]
     else:
@@ -751,7 +893,7 @@ def openai_chat(
         if key in payload:
             upstream_payload[key] = payload[key]
     headers = {"Content-Type": "application/json", "Accept": "application/json",
-               "User-Agent": "Cardinal-Android/1.0"}
+               "User-Agent": f"Cardinal-Android/{PRODUCT_VERSION}"}
     if lane != "on_device":
         ref = provider.get("api_key_ref") if provider else None  # type: ignore[union-attr]
         key = (api_keys or {}).get(ref) if ref else None

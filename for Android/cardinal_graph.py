@@ -136,9 +136,17 @@ def validate_envelope(envelope: Any) -> None:
     for key in (ENV_KIND, ENV_ACTOR, ENV_SESSION):
         if not isinstance(envelope[key], str) or not envelope[key]:
             raise ValueError(f"envelope key {key} must be a non-empty string")
-    if not isinstance(envelope[ENV_TS], int) or envelope[ENV_TS] < 0:
+    if (
+        not isinstance(envelope[ENV_TS], int)
+        or isinstance(envelope[ENV_TS], bool)
+        or envelope[ENV_TS] < 0
+    ):
         raise ValueError("envelope timestamp must be a non-negative integer")
-    if not isinstance(envelope[ENV_SEQ], int) or envelope[ENV_SEQ] < 1:
+    if (
+        not isinstance(envelope[ENV_SEQ], int)
+        or isinstance(envelope[ENV_SEQ], bool)
+        or envelope[ENV_SEQ] < 1
+    ):
         raise ValueError("envelope sequence must be a positive integer")
     _validate_taint(envelope[ENV_TAINT])
     if not isinstance(envelope[ENV_PREV_HASH], bytes) or len(envelope[ENV_PREV_HASH]) not in (0, 32):
@@ -296,11 +304,18 @@ class CardinalGraph:
         connection = self._connect()
         try:
             for row in connection.execute(
-                "SELECT seq, prev_hash, hash, cbor FROM events ORDER BY seq"
+                "SELECT seq, envelope_id, kind, actor, ts_ms, session_id, taint, prev_hash, "
+                "hash, cbor FROM events ORDER BY seq"
             ):
-                seq, prev_hash, stored_hash, raw = row
+                (
+                    seq, envelope_id, kind, actor, ts_ms, session_id, taint, prev_hash,
+                    stored_hash, raw,
+                ) = row
                 count += 1
-                prev_hash, stored_hash, raw = bytes(prev_hash), bytes(stored_hash), bytes(raw)
+                envelope_id = bytes(envelope_id)
+                prev_hash = bytes(prev_hash)
+                stored_hash = bytes(stored_hash)
+                raw = bytes(raw)
                 if seq != count:
                     errors.append(f"event {seq}: sequence gap (expected {count})")
                 if prev_hash != previous:
@@ -310,6 +325,20 @@ class CardinalGraph:
                     validate_envelope(envelope)
                     if envelope[ENV_SEQ] != seq:
                         errors.append(f"event {seq}: envelope sequence mismatch")
+                    if envelope[ENV_ID] != envelope_id:
+                        errors.append(f"event {seq}: envelope id mismatch")
+                    if envelope[ENV_KIND] != kind:
+                        errors.append(f"event {seq}: envelope kind mismatch")
+                    if envelope[ENV_ACTOR] != actor:
+                        errors.append(f"event {seq}: envelope actor mismatch")
+                    if envelope[ENV_TS] != ts_ms:
+                        errors.append(f"event {seq}: envelope timestamp mismatch")
+                    if envelope[ENV_SESSION] != session_id:
+                        errors.append(f"event {seq}: envelope session mismatch")
+                    if envelope[ENV_TAINT] != taint:
+                        errors.append(f"event {seq}: envelope taint mismatch")
+                    if envelope[ENV_PREV_HASH] != prev_hash:
+                        errors.append(f"event {seq}: envelope prev_hash mismatch")
                     if cbor.dumps(envelope) != raw:
                         errors.append(f"event {seq}: envelope is not canonical CBOR")
                 except Exception as exc:  # noqa: BLE001 - report every malformed event
@@ -324,21 +353,30 @@ class CardinalGraph:
         return {"ok": not errors, "events": count, "head": head, "errors": errors}
 
     def audit_log(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Return recent audit entries decoded from the signed envelope, not SQL columns."""
+        maximum = max(1, min(int(limit), 500))
         connection = self._connect()
         try:
             rows = connection.execute(
-                "SELECT seq, ts_ms, kind, hash, cbor FROM events WHERE kind LIKE 'audit.%' "
-                "ORDER BY seq DESC LIMIT ?", (max(1, min(int(limit), 500)),)
+                "SELECT hash, cbor FROM events ORDER BY seq DESC"
             ).fetchall()
         finally:
             connection.close()
         output = []
-        for seq, ts_ms, kind, digest, raw in rows:
+        for digest, raw in rows:
             envelope = cbor.loads(bytes(raw))
+            validate_envelope(envelope)
+            if not str(envelope[ENV_KIND]).startswith("audit."):
+                continue
             output.append({
-                "seq": seq, "ts_ms": ts_ms, "kind": kind, "hash": bytes(digest).hex(),
+                "seq": envelope[ENV_SEQ],
+                "ts_ms": envelope[ENV_TS],
+                "kind": envelope[ENV_KIND],
+                "hash": bytes(digest).hex(),
                 "payload": envelope[ENV_PAYLOAD],
             })
+            if len(output) >= maximum:
+                break
         return output
 
     def record_audit(
@@ -423,11 +461,9 @@ class CardinalGraph:
     @staticmethod
     def _apply_forget(connection: sqlite3.Connection, payload: Mapping[int, Any]) -> None:
         node_id = payload[1]
-        connection.execute("DELETE FROM nodes WHERE node_id = ?", (node_id,))
         if payload.get(2, True):
             connection.execute("DELETE FROM edges WHERE src = ? OR dst = ?", (node_id, node_id))
-        else:
-            connection.execute("DELETE FROM edges WHERE src = ? OR dst = ?", (node_id, node_id))
+        connection.execute("DELETE FROM nodes WHERE node_id = ?", (node_id,))
 
     @staticmethod
     def _apply_prune(connection: sqlite3.Connection, payload: Mapping[int, Any]) -> None:
@@ -500,13 +536,18 @@ class CardinalGraph:
         )
         return {**receipt, "node_id": node_id, "expires_at": expires}
 
-    def get_node(self, node_id: str) -> dict[str, Any] | None:
+    def get_node(
+        self, node_id: str, *, include_expired: bool = False, now_ms: int | None = None
+    ) -> dict[str, Any] | None:
         connection = self._connect()
         try:
+            clause = "" if include_expired else " AND (expires_at IS NULL OR expires_at > ?)"
+            params: tuple[Any, ...] = (node_id,) if include_expired else (node_id, _now_ms(now_ms))
             row = connection.execute(
                 "SELECT node_id, kind, label, workspace, taint, confidence, provenance_cbor, "
-                "created_at, expires_at, data_cbor, digest, event_seq FROM nodes WHERE node_id = ?",
-                (node_id,),
+                "created_at, expires_at, data_cbor, digest, event_seq FROM nodes WHERE node_id = ?"
+                + clause,
+                params,
             ).fetchone()
         finally:
             connection.close()
@@ -572,6 +613,18 @@ class CardinalGraph:
     def forget(self, node_id: str, *, cascade: bool = True, session_id: str = "default") -> dict[str, Any]:
         if self.get_node(node_id) is None:
             raise KeyError(node_id)
+        if not cascade:
+            connection = self._connect()
+            try:
+                incident = connection.execute(
+                    "SELECT 1 FROM edges WHERE src = ? OR dst = ? LIMIT 1", (node_id, node_id)
+                ).fetchone()
+            finally:
+                connection.close()
+            if incident is not None:
+                raise ValueError(
+                    "cannot forget a node with incident edges unless cascade=True"
+                )
         return self._mutate(
             "graph.node.forget", {1: node_id, 2: bool(cascade)}, session_id=session_id,
             provenance={"source": "graph.forget"},
@@ -595,11 +648,16 @@ class CardinalGraph:
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute("DELETE FROM nodes")
                 connection.execute("DELETE FROM edges")
-                for seq, kind, ts_ms, raw in connection.execute(
-                    "SELECT seq, kind, ts_ms, cbor FROM events ORDER BY seq"
-                ):
+                for (raw,) in connection.execute("SELECT cbor FROM events ORDER BY seq"):
                     envelope = cbor.loads(bytes(raw))
-                    self._apply_event(connection, kind, envelope[ENV_PAYLOAD], ts_ms, seq)
+                    validate_envelope(envelope)
+                    self._apply_event(
+                        connection,
+                        envelope[ENV_KIND],
+                        envelope[ENV_PAYLOAD],
+                        envelope[ENV_TS],
+                        envelope[ENV_SEQ],
+                    )
                 after = (
                     connection.execute("SELECT COUNT(*) FROM nodes").fetchone()[0],
                     connection.execute("SELECT COUNT(*) FROM edges").fetchone()[0],
@@ -664,21 +722,32 @@ class CardinalGraph:
         )
         return [self._decode_row(row, columns) for row in rows]
 
-    def edges(self, *, node_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def edges(
+        self,
+        *,
+        node_id: str | None = None,
+        limit: int = 200,
+        include_expired: bool = False,
+        now_ms: int | None = None,
+    ) -> list[dict[str, Any]]:
         connection = self._connect()
         try:
+            clauses = []
+            params: list[Any] = []
+            if not include_expired:
+                clauses.append("(expires_at IS NULL OR expires_at > ?)")
+                params.append(_now_ms(now_ms))
             if node_id:
-                rows = connection.execute(
-                    "SELECT edge_id, src, dst, kind, weight, taint, created_at, expires_at, "
-                    "data_cbor, digest, event_seq FROM edges WHERE src = ? OR dst = ? "
-                    "ORDER BY created_at DESC LIMIT ?", (node_id, node_id, max(1, min(int(limit), 500))),
-                ).fetchall()
-            else:
-                rows = connection.execute(
-                    "SELECT edge_id, src, dst, kind, weight, taint, created_at, expires_at, "
-                    "data_cbor, digest, event_seq FROM edges ORDER BY created_at DESC LIMIT ?",
-                    (max(1, min(int(limit), 500)),),
-                ).fetchall()
+                clauses.append("(src = ? OR dst = ?)")
+                params.extend([node_id, node_id])
+            where = " WHERE " + " AND ".join(clauses) if clauses else ""
+            params.append(max(1, min(int(limit), 500)))
+            rows = connection.execute(
+                "SELECT edge_id, src, dst, kind, weight, taint, created_at, expires_at, "
+                "data_cbor, digest, event_seq FROM edges" + where
+                + " ORDER BY created_at DESC LIMIT ?",
+                tuple(params),
+            ).fetchall()
         finally:
             connection.close()
         columns = (
@@ -687,10 +756,18 @@ class CardinalGraph:
         )
         return [self._decode_row(row, columns) for row in rows]
 
-    def neighbors(self, node_id: str, *, depth: int = 1, limit: int = 100) -> dict[str, Any]:
+    def neighbors(
+        self,
+        node_id: str,
+        *,
+        depth: int = 1,
+        limit: int = 100,
+        now_ms: int | None = None,
+    ) -> dict[str, Any]:
         if not 1 <= depth <= 4:
             raise ValueError("depth must be between 1 and 4")
-        start = self.get_node(node_id)
+        now = _now_ms(now_ms)
+        start = self.get_node(node_id, now_ms=now)
         if start is None:
             raise KeyError(node_id)
         seen = {node_id}
@@ -704,8 +781,10 @@ class CardinalGraph:
                 placeholders = ",".join("?" for _ in frontier)
                 rows = connection.execute(
                     "SELECT edge_id, src, dst, kind, weight, taint, created_at, expires_at, "
-                    f"data_cbor, digest, event_seq FROM edges WHERE src IN ({placeholders}) "
-                    f"OR dst IN ({placeholders}) LIMIT ?", (*frontier, *frontier, max(1, int(limit))),
+                    f"data_cbor, digest, event_seq FROM edges WHERE (expires_at IS NULL "
+                    f"OR expires_at > ?) AND (src IN ({placeholders}) "
+                    f"OR dst IN ({placeholders})) LIMIT ?",
+                    (now, *frontier, *frontier, max(1, int(limit))),
                 ).fetchall()
                 next_frontier: set[str] = set()
                 columns = (
@@ -716,7 +795,7 @@ class CardinalGraph:
                     edge = self._decode_row(row, columns)
                     collected_edges[edge["edge_id"]] = edge
                     for candidate in (edge["src"], edge["dst"]):
-                        if candidate not in seen:
+                        if candidate not in seen and self.get_node(candidate, now_ms=now) is not None:
                             seen.add(candidate)
                             next_frontier.add(candidate)
                 frontier = next_frontier
@@ -725,7 +804,7 @@ class CardinalGraph:
         finally:
             connection.close()
         ids = list(seen)[:max(1, int(limit))]
-        nodes = [node for node in (self.get_node(item) for item in ids) if node is not None]
+        nodes = [node for node in (self.get_node(item, now_ms=now) for item in ids) if node is not None]
         return {"node": start, "nodes": nodes, "edges": list(collected_edges.values())[:max(1, int(limit))]}
 
     # ------------------------------------------------------------------ content-addressed blobs
@@ -898,18 +977,158 @@ class CardinalGraph:
         }
 
     @staticmethod
+    def _replay_thread_projection(
+        envelopes: list[dict[int, Any]], *, secret_included: bool
+    ) -> tuple[dict[str, tuple[Any, ...]], dict[str, tuple[Any, ...]]]:
+        """Replay graph events to the exact node/edge projections they must produce."""
+        nodes: dict[str, tuple[Any, ...]] = {}
+        edges: dict[str, tuple[Any, ...]] = {}
+        for envelope in envelopes:
+            kind = envelope[ENV_KIND]
+            if kind not in {
+                "graph.node.upsert", "graph.edge.upsert", "graph.node.forget", "graph.prune"
+            }:
+                continue
+            payload = envelope[ENV_PAYLOAD]
+            if not isinstance(payload, dict):
+                raise ValueError(f"{kind} payload must be a map")
+            if kind == "graph.node.upsert":
+                if set(payload) != set(range(1, 11)):
+                    raise ValueError("node upsert payload must contain keys 1 through 10")
+                node_id, node_kind, label, workspace, taint = (
+                    payload[1], payload[2], payload[3], payload[4], payload[5]
+                )
+                _validate_identifier("node_id", node_id)
+                if node_kind not in NODE_KINDS:
+                    raise ValueError(f"node {node_id}: unknown kind")
+                if not isinstance(label, str) or not label.strip():
+                    raise ValueError(f"node {node_id}: invalid label")
+                if not isinstance(workspace, str):
+                    raise ValueError(f"node {node_id}: invalid workspace")
+                _validate_taint(taint)
+                confidence = payload[6]
+                if (
+                    not isinstance(confidence, (int, float))
+                    or isinstance(confidence, bool)
+                    or not 0.0 <= float(confidence) <= 1.0
+                ):
+                    raise ValueError(f"node {node_id}: invalid confidence")
+                provenance = payload[7]
+                if not isinstance(provenance, dict):
+                    raise ValueError(f"node {node_id}: invalid provenance")
+                created_at, expires_at = payload[8], payload[9]
+                if (
+                    not isinstance(created_at, int)
+                    or isinstance(created_at, bool)
+                    or created_at < 0
+                ):
+                    raise ValueError(f"node {node_id}: invalid created_at")
+                if expires_at is not None and (
+                    not isinstance(expires_at, int)
+                    or isinstance(expires_at, bool)
+                    or expires_at < 0
+                ):
+                    raise ValueError(f"node {node_id}: invalid expires_at")
+                nodes[node_id] = (
+                    node_id, node_kind, label, workspace, taint, float(confidence),
+                    cbor.dumps(provenance), created_at, expires_at, cbor.dumps(payload[10]),
+                )
+            elif kind == "graph.edge.upsert":
+                if set(payload) != set(range(1, 10)):
+                    raise ValueError("edge upsert payload must contain keys 1 through 9")
+                edge_id, src, dst, edge_kind = payload[1], payload[2], payload[3], payload[4]
+                _validate_identifier("edge_id", edge_id)
+                _validate_identifier("src", src)
+                _validate_identifier("dst", dst)
+                if edge_kind not in EDGE_KINDS:
+                    raise ValueError(f"edge {edge_id}: unknown kind")
+                weight = payload[5]
+                if not isinstance(weight, (int, float)) or isinstance(weight, bool):
+                    raise ValueError(f"edge {edge_id}: invalid weight")
+                _validate_taint(payload[6])
+                created_at, expires_at = payload[7], payload[8]
+                if (
+                    not isinstance(created_at, int)
+                    or isinstance(created_at, bool)
+                    or created_at < 0
+                ):
+                    raise ValueError(f"edge {edge_id}: invalid created_at")
+                if expires_at is not None and (
+                    not isinstance(expires_at, int)
+                    or isinstance(expires_at, bool)
+                    or expires_at < 0
+                ):
+                    raise ValueError(f"edge {edge_id}: invalid expires_at")
+                edges[edge_id] = (
+                    edge_id, src, dst, edge_kind, float(weight), payload[6],
+                    created_at, expires_at, cbor.dumps(payload[9]),
+                )
+            elif kind == "graph.node.forget":
+                if 1 not in payload or not set(payload) <= {1, 2}:
+                    raise ValueError("node forget payload is malformed")
+                node_id = payload[1]
+                _validate_identifier("node_id", node_id)
+                cascade = payload.get(2, True)
+                if not isinstance(cascade, bool):
+                    raise ValueError("node forget cascade must be a boolean")
+                if cascade:
+                    for edge_id in [
+                        key for key, row in edges.items()
+                        if row[1] == node_id or row[2] == node_id
+                    ]:
+                        del edges[edge_id]
+                nodes.pop(node_id, None)
+            else:  # graph.prune
+                if set(payload) != {1}:
+                    raise ValueError("graph prune payload must contain key 1")
+                cutoff = payload[1]
+                if not isinstance(cutoff, int) or isinstance(cutoff, bool):
+                    raise ValueError("graph prune cutoff must be an integer")
+                for node_id in [
+                    key for key, row in nodes.items()
+                    if row[8] is not None and row[8] <= cutoff
+                ]:
+                    del nodes[node_id]
+                for edge_id in [
+                    key for key, row in edges.items()
+                    if row[7] is not None and row[7] <= cutoff
+                ]:
+                    del edges[edge_id]
+        if not secret_included:
+            # Redacted exports keep only edges whose endpoints survived redaction.
+            edges = {
+                edge_id: row for edge_id, row in edges.items()
+                if row[1] in nodes and row[2] in nodes
+            }
+        return nodes, edges
+
+    @staticmethod
     def validate_thread(raw: bytes) -> dict[str, Any]:
         """Verify a ``.cardinal-thread`` bundle offline. Raises ValueError on tampering."""
-        if isinstance(raw, (bytes, bytearray, memoryview)):
-            native_check = cardinal_native.verify_thread(bytes(raw))
-            if native_check is not None and not native_check.get("ok"):
-                raise ValueError(
-                    "native cardinal-core verification failed: "
-                    + str(native_check.get("error") or "unknown error")
-                )
+        if isinstance(raw, (bytearray, memoryview)):
+            raw = bytes(raw)
+        if not isinstance(raw, bytes):
+            raise ValueError("thread bundle must be bytes")
+        native_check = cardinal_native.verify_thread(raw)
+        if native_check is not None and not native_check.get("ok"):
+            raise ValueError(
+                "native cardinal-core verification failed: "
+                + str(native_check.get("error") or "unknown error")
+            )
+        if not cbor.is_canonical(raw):
+            raise ValueError("bundle is not canonical CBOR")
         bundle = cbor.loads(raw)
         if not isinstance(bundle, dict) or bundle.get(1) != THREAD_FORMAT:
             raise ValueError("not a cardinal-thread/1 bundle")
+        if 2 not in bundle:
+            raise ValueError("bundle timestamp missing")
+        bundle_ts = bundle[2]
+        if (
+            not isinstance(bundle_ts, int)
+            or isinstance(bundle_ts, bool)
+            or bundle_ts < 0
+        ):
+            raise ValueError("bundle timestamp must be a non-negative integer")
         secret_included = bundle.get(9, False)
         if not isinstance(secret_included, bool):
             raise ValueError("bundle secret flag must be a boolean")
@@ -921,6 +1140,7 @@ class CardinalGraph:
             raise ValueError("bundle events missing")
         previous = b""
         head = b""
+        envelopes: list[dict[int, Any]] = []
         for index, entry in enumerate(events, start=1):
             if not isinstance(entry, list) or len(entry) != 4:
                 raise ValueError(f"malformed event entry {index}")
@@ -935,6 +1155,7 @@ class CardinalGraph:
                 raise ValueError(f"event {seq}: event payload is not bytes")
             envelope = cbor.loads(event_bytes)
             validate_envelope(envelope)
+            envelopes.append(envelope)
             if not secret_included and _is_secret_event(envelope):
                 raise ValueError(f"event {seq}: secret-tainted event in a redacted bundle")
             if envelope[ENV_SEQ] != seq:
@@ -950,13 +1171,19 @@ class CardinalGraph:
             head = actual
         if bundle.get(3) != head:
             raise ValueError("bundle head does not match the verified chain")
-        if bundle.get(4) != len(events):
+        event_count = bundle.get(4)
+        if (
+            not isinstance(event_count, int)
+            or isinstance(event_count, bool)
+            or event_count != len(events)
+        ):
             raise ValueError("bundle event count mismatch")
         nodes = bundle.get(6)
         edges = bundle.get(7)
         if not isinstance(nodes, list) or not isinstance(edges, list):
             raise ValueError("bundle projections missing")
         node_ids: set[str] = set()
+        actual_nodes: dict[str, tuple[Any, ...]] = {}
         for index, node in enumerate(nodes, start=1):
             if not isinstance(node, list) or len(node) != 10:
                 raise ValueError(f"malformed node projection {index}")
@@ -971,7 +1198,11 @@ class CardinalGraph:
                 raise ValueError(f"node {node_id}: invalid taint")
             if taint == "secret" and not secret_included:
                 raise ValueError(f"node {node_id}: secret node in a redacted bundle")
-            if not isinstance(confidence, (int, float)) or not 0.0 <= float(confidence) <= 1.0:
+            if (
+                not isinstance(confidence, (int, float))
+                or isinstance(confidence, bool)
+                or not 0.0 <= float(confidence) <= 1.0
+            ):
                 raise ValueError(f"node {node_id}: invalid confidence")
             if not isinstance(provenance, bytes) or not isinstance(data, bytes):
                 raise ValueError(f"node {node_id}: invalid CBOR payloads")
@@ -982,12 +1213,19 @@ class CardinalGraph:
                 cbor.loads(data)
             except cbor.CBORError as exc:
                 raise ValueError(f"node {node_id}: invalid CBOR payload") from exc
-            if not isinstance(created_at, int) or isinstance(created_at, bool):
+            if not isinstance(created_at, int) or isinstance(created_at, bool) or created_at < 0:
                 raise ValueError(f"node {node_id}: invalid created_at")
-            if expires_at is not None and (not isinstance(expires_at, int) or isinstance(expires_at, bool)):
+            if expires_at is not None and (
+                not isinstance(expires_at, int) or isinstance(expires_at, bool) or expires_at < 0
+            ):
                 raise ValueError(f"node {node_id}: invalid expires_at")
             node_ids.add(node_id)
+            actual_nodes[node_id] = (
+                node_id, kind, label, workspace, taint, float(confidence), bytes(provenance),
+                created_at, expires_at, bytes(data),
+            )
         edge_ids: set[str] = set()
+        actual_edges: dict[str, tuple[Any, ...]] = {}
         for index, edge in enumerate(edges, start=1):
             if not isinstance(edge, list) or len(edge) != 9:
                 raise ValueError(f"malformed edge projection {index}")
@@ -1000,13 +1238,30 @@ class CardinalGraph:
                 raise ValueError(f"edge {edge_id}: invalid taint")
             if taint == "secret" and not secret_included:
                 raise ValueError(f"edge {edge_id}: secret edge in a redacted bundle")
-            if not isinstance(weight, (int, float)):
+            if not isinstance(weight, (int, float)) or isinstance(weight, bool):
                 raise ValueError(f"edge {edge_id}: invalid weight")
             if not isinstance(data, bytes) or not cbor.is_canonical(data):
                 raise ValueError(f"edge {edge_id}: invalid CBOR payload")
+            if not isinstance(created_at, int) or isinstance(created_at, bool) or created_at < 0:
+                raise ValueError(f"edge {edge_id}: invalid created_at")
+            if expires_at is not None and (
+                not isinstance(expires_at, int) or isinstance(expires_at, bool) or expires_at < 0
+            ):
+                raise ValueError(f"edge {edge_id}: invalid expires_at")
             edge_ids.add(edge_id)
-        blobs = bundle.get(8) or []
-        if not isinstance(blobs, list):
+            actual_edges[edge_id] = (
+                edge_id, src, dst, kind, float(weight), taint, created_at, expires_at,
+                bytes(data),
+            )
+        expected_nodes, expected_edges = CardinalGraph._replay_thread_projection(
+            envelopes, secret_included=secret_included
+        )
+        if actual_nodes != expected_nodes or actual_edges != expected_edges:
+            raise ValueError("bundle projections do not match the event log")
+        blobs = bundle.get(8)
+        if blobs is None:
+            blobs = []
+        elif not isinstance(blobs, list):
             raise ValueError("bundle blobs must be a list")
         blob_digests: set[str] = set()
         for index, blob in enumerate(blobs, start=1):
@@ -1017,7 +1272,12 @@ class CardinalGraph:
                 raise ValueError(f"blob {index}: invalid digest")
             if not isinstance(size, int) or isinstance(size, bool) or size < 0:
                 raise ValueError(f"blob {index}: invalid size")
-            if not isinstance(mime, str) or not isinstance(created_at, int):
+            if (
+                not isinstance(mime, str)
+                or not isinstance(created_at, int)
+                or isinstance(created_at, bool)
+                or created_at < 0
+            ):
                 raise ValueError(f"blob {index}: invalid metadata")
             if content is not None:
                 if not isinstance(content, bytes):

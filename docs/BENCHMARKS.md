@@ -42,7 +42,7 @@ reported as on-device inference evidence.
 
 Accessibility-service flows, phone-control latency and TalkBack announcements require a physical
 Android device with the service enabled. No such validation is claimed in this repository or in
-the release notes for 2.1.0.
+the release notes for 2.2.0.
 
 ## Regression tests that *are* run in CI
 

@@ -8,7 +8,7 @@
 <p align="center"><strong>你的设备，你的模型，你的规则。</strong><br><em>Consider it handled — then show the proof.</em></p>
 
 <p align="center">
-  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%202.1.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%202.2.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a 与 x86_64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
@@ -16,7 +16,7 @@
 
 Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手机变成私有、本地优先的智能体工作区。它用真实工具规划并执行多步骤任务——文件、PDF、网页、可选 Linux 工具链和 Android 系统操作；开启无障碍服务后，还能按你的要求操作其他应用。模型是可替换的卡匣：你选择的云端 API、局域网里的 Ollama / LocalAI，或通过 llama.cpp 在手机上离线运行的 GGUF 模型。全部打包在一个 APK 中，不需要 Termux 或 root。
 
-**Cardinal 2.1.0** 是当前版本（`com.origin.cardinal`，已签名）。它沿用开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）与 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。2.1.0 重点提升对话可靠性：上下文恢复而不是预算耗尽报错、一等支持导入的 GGUF 模型，以及可靠的英文回退与本地化。详见 [docs/](docs/README.md)。
+**Cardinal 2.2.0** 是当前版本（`com.origin.cardinal`，已签名）。它沿用开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）与 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。2.2.0 加固 Fabric 与图边界、补齐导入 GGUF 在 Python/Rust 中的发现与覆盖路由、通过延迟上下文规划加快对话启动，并提供明确授权的 MCP/UTCP 扩展清单。详见 [docs/](docs/README.md)。
 
 ## 下载 APK
 
@@ -24,7 +24,7 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
   <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20下载%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="下载 Cardinal-android.apk"></a>
 </p>
 
-点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 2.1.0 使用独立包名（`com.origin.cardinal`），可直接覆盖升级 Cardinal 1.0.0，并与上游 Agent Workspace 共存，不会覆盖升级上游版本。
+点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 2.2.0 使用独立包名（`com.origin.cardinal`），可直接覆盖升级 Cardinal 1.0.0 与 2.1.0，并与上游 Agent Workspace 共存，不会覆盖升级上游版本。
 
 - **系统要求：** Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`，推荐）或 `x86_64`，3.5–4 GB 及以上内存级别（推荐 4 GB；3.5–4 GB 手机以 0.8B Q4 模型为主）；纯 32 位系统无法安装。
 - **界面：** 由系统 Android System WebView（Chromium 80+）渲染；WebView 缺失或过旧时会说明原因并引导更新。
@@ -32,7 +32,15 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
 - **更新：** 应用内更新器在启动时及约每 12 小时检查本仓库 Releases，校验 SHA-256、版本号和签名身份后才提示安装。
 - **验证状态：** APK 由本仓库 GitHub Actions 构建并签名，详见 [Release verification](docs/RELEASE.md)；依赖真实设备或无障碍体验的结论在 [docs/BENCHMARKS.md](docs/BENCHMARKS.md) 中如实标注，未把模拟器结果当作真机结果。
 
-## Cardinal 2.1.0 新增内容
+## Cardinal 2.2.0 新增内容
+
+- **Fabric 隐私与端点加固：** `loopback_openai.enabled` 在 `/v1/models`、`/v1/chat/completions` 和 `openai_chat()` 中统一生效；敏感输入扫描覆盖完整请求载荷，超大请求按 fail-closed 归入 `local_only`；`needs_tools` 在 Python 与 Rust 中要求 `tools` 能力；端点策略按通道执行（云端必须 HTTPS，回环仅限设备内传输，HTTP 不得携带凭据，私有局域网 HTTP 仅允许私有地址）。
+- **图与 `.cardinal-thread` 完整性：** `verify_chain()` 校验 SQL 元数据与签名信封一致，审计与投影重建采用已验证值；`validate_thread()` 将节点/边投影绑定到回放事件，并与 Rust 校验一致（规范化外层 CBOR、必填非负时间戳、拒绝伪造标签/边）；TTL 可见性在 `get_node`、`edges`、`neighbors` 中一致；`forget(cascade=False)` 不再删除关联边。
+- **导入 GGUF 与更快的对话启动：** 导入的 GGUF 模型出现在 Fabric 注册表中并支持 `on-device/<id>` 覆盖；空白、仅系统、仅助手或仅工具的本地历史会生成合法的助手轮次，而不是报“需要用户问题”；上下文规划延迟到首次需要时并在后台线程执行，启动对话不再被同步原生扫描阻塞。
+- **MCP/UTCP 与扩展：** 扩展页面列出工作区 MCP 声明、自定义工具、OpenAPI 文件及经校验的 UTCP 声明，展示授权状态、配置错误与运行时状态，不再是空白占位；所有能力仍需主动启用并保持 fail-closed。
+- **真实的证据标注：** 基准工具与文档使用 `host-cpu (not an Android device)` 与 `not_measured (requires physical Android device)`；不把宿主结果当作手机性能。
+
+### Cardinal 2.1.0 改进
 
 - **小上下文也能可靠对话：** 当请求超出模型上下文窗口（包括工具定义、附件和图片）时，Cardinal 会暂停工具、省略图片并缩短最新消息，附上清晰的恢复说明，而不是以上下文预算错误结束回合。完整对话记录仍保存在本地，用户不会再看到 `model context byte budget exhausted` 失败提示。
 - **英文回退与本地化：** 英文是默认界面语言，也是日文、韩文和繁体中文缺失翻译时的回退；非中文界面不会显示未知错误的原始中文。引擎与 Android 桥接错误、导入的 GGUF 元数据（发布者、许可证和说明）都已本地化。
@@ -48,7 +56,7 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
 - **务实的图工程：** SQLite 作为事件日志与真相源，类型化节点/边作为可重建投影；可查询、可遗忘、可导出；不引入重型图数据库，不设隐藏记忆。详见 [docs/GRAPH.md](docs/GRAPH.md)。
 - **Rust 共享核心**（`cardinal-core-rust/`）：零外部依赖实现规范化 CBOR、信任信封/审计哈希、图校验与路由策略，并与 Python 共享测试向量。CI 为 `arm64-v8a` 与 `x86_64` 交叉编译并链接进 `libcardinal_core.so`；Android 运行时在引擎启动时加载该库（`com.origin.cardinal.core.CardinalCore`），实际调用它校验 `.cardinal-thread` 与规范化 CBOR（仅宿主 Python 测试使用纯 Python 回退）。
 - **任意 GGUF，不被内存提示挡住：** 下载或导入的任意 GGUF 通过 llama.cpp 元数据与聊天模板接口校验，不再限制在固定模型家族白名单内。开始对话不会因预检“内存不足”失败：自动上下文规划只给出建议值，原生桥先尝试分配，GPU 或上下文失败时自动退回 CPU 或把上下文减半重试直到 512 token。面向 Android 8+、3.5–4 GB 及以上内存级别手机设计。
-- **证据基准：** 可复现基准协议与机器可读报告（`for Android/cardinal_bench.py`），明确区分 `simulated` 与 `on-device` 证据。
+- **证据基准：** 可复现基准协议与机器可读报告（`for Android/cardinal_bench.py`），宿主运行明确标注 `host-cpu (not an Android device)`，无真机数据时设备指标为 `not_measured (requires physical Android device)`。
 - **发布工程：** 签名 APK 构建、签名校验、SHA-256 发布，以及供应用内更新器和 README 按钮使用的稳定资产 `Cardinal-android.apk`。
 
 ## 功能概览

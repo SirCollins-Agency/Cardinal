@@ -2891,6 +2891,16 @@
     "模型名称只能包含小写字母、数字、点和短横线": "Model names may contain only lowercase letters, numbers, dots and hyphens",
     "模型文件超过 16 GiB 安全上限": "The model file exceeds the 16 GiB safety limit",
     "模型文件不完整或不是有效的 GGUF 文件": "The model file is incomplete or not a valid GGUF file",
+    "仅支持 MCP、UTCP 和自定义工具": "MCP, UTCP and custom tools are supported",
+    "待批准": "Awaiting approval",
+    "已启用": "Enabled",
+    "配置错误": "Configuration error",
+    "来源：": "Source: ",
+    "工具：": "Tools: ",
+    "生效中": "Active",
+    "等待重启引擎": "Restart the engine to apply",
+    "扩展不可用": "Extensions unavailable",
+    "没有发现扩展配置": "No extension declarations found",
 
   };
 

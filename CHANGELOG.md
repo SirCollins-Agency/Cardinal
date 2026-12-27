@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.2.0 — 2026-12-27
+
+Cardinal 2.2.0 (`com.origin.cardinal`, versionCode 20200) hardens the Intelligence Fabric and
+graph boundaries, completes imported-GGUF integration, makes local chat startup fast without
+user-query rejection, and ships a usable MCP/UTCP & Extensions inventory. It upgrades 2.1.0 in
+place.
+
+### English
+
+- **Fabric privacy and endpoint policy:** `loopback_openai.enabled` is enforced for `/v1/models`,
+  `/v1/chat/completions`, `openai_chat()` and management routes; sensitive-input detection scans
+  the complete payload and fails closed to `local_only` when oversized; `needs_tools` requires
+  the `tools` capability in Python and Rust; endpoint validation is lane-aware (HTTPS for cloud,
+  loopback only for on-device transport, no credentials over HTTP, private LAN HTTP only on
+  private addresses) with shared Python/Rust golden vectors.
+- **Graph and `.cardinal-thread` integrity:** `verify_chain()` verifies SQL metadata columns
+  against the signed envelope and audit/rebuild use verified values; `validate_thread()` replays
+  events and rejects forged node/edge projections; Python and Rust validation agree on canonical
+  CBOR, required non-negative timestamps and error cases; TTL visibility is applied consistently
+  in `get_node`, `edges` and `neighbors`; `forget(cascade=False)` rejects deletion when incident
+  edges exist instead of silently deleting them.
+- **Imported GGUF and fast chat starts:** imported GGUF models are included in the Fabric registry
+  and `on-device/<id>` overrides; local prompt builders accept empty, system-only, assistant-only
+  and tool-only histories with valid assistant framing; context planning is deferred and
+  offloaded from provider construction so starting a conversation does not block on a native scan.
+- **MCP/UTCP & Extensions:** the Extensions page and `/mobile/extensions` API report configured
+  MCP declarations, custom tools, OpenAPI files and validated UTCP declarations with consent,
+  status and configuration errors; UTCP manifests are parsed safely, fail closed and require the
+  same explicit approval as other workspace extensions.
+- **Release engineering and truthful docs:** version, tag, title and notes derive from root
+  `VERSION` and are checked by `scripts/check_version.py`; docs use `host-cpu (not an Android
+  device)` / `not_measured (requires physical Android device)` labels and remove stale
+  "selectable in 1.0" wording; `pyproject.toml` reflects the Cardinal project identity.
+
+### 中文
+
+- **Fabric 隐私与端点策略：** `/v1/models`、`/v1/chat/completions`、`openai_chat()` 与管理路由统一执行 `loopback_openai.enabled`；敏感输入检测扫描完整请求载荷，超大时 fail-closed 为 `local_only`；`needs_tools` 在 Python 与 Rust 中都要求 `tools` 能力；端点校验按通道区分（云端必须 HTTPS、回环仅用于设备内传输、HTTP 不得携带凭据、私有局域网 HTTP 仅限私有地址），并由 Python/Rust 共享黄金向量覆盖。
+- **图与 `.cardinal-thread` 完整性：** `verify_chain()` 校验 SQL 元数据列与签名信封一致，审计与投影重建采用已验证值；`validate_thread()` 回放事件并拒绝伪造的节点/边投影；Python 与 Rust 在规范化 CBOR、必填非负时间戳及错误场景上保持一致；TTL 可见性在 `get_node`、`edges`、`neighbors` 中一致；`forget(cascade=False)` 在存在关联边时拒绝删除，而不是悄悄删边。
+- **导入 GGUF 与快速开始对话：** 导入的 GGUF 模型进入 Fabric 注册表并支持 `on-device/<id>` 覆盖；本地提示词构建器接受空白、仅系统、仅助手和仅工具历史并生成合法助手轮次；上下文规划延迟到首次需要时并在后台线程执行，启动对话不再被同步原生扫描阻塞。
+- **MCP/UTCP 与扩展：** 扩展页面与 `/mobile/extensions` 接口展示已配置的 MCP 声明、自定义工具、OpenAPI 文件和经校验的 UTCP 声明及其授权、状态与配置错误；UTCP 清单安全解析、fail-closed，并与其他工作区扩展一样需要显式批准。
+- **发布工程与真实文档：** 版本、标签、标题与说明均由根目录 `VERSION` 派生并由 `scripts/check_version.py` 校验；文档统一使用 `host-cpu (not an Android device)` / `not_measured (requires physical Android device)` 标注并移除过时的“1.0 可选”说法；`pyproject.toml` 反映 Cardinal 项目身份。
+
+---
+
 ## 2.1.0 — 2026-12-26
 
 Cardinal 2.1.0 (`com.origin.cardinal`, versionCode 20100) makes conversations more dependable
@@ -46,7 +90,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 
 ---
 
-## 2.9.0 — 2026-11-21
+## Agent Workspace 2.9.0 — 2026-11-21
 
 2.9.0 集中修复一次全面代码审查发现的问题：手机操作的防护、隐私、权限、备份恢复和稳定性；回复改为边写边显示。升级后不能装回旧版，有几项需要重新确认，见「升级前请看」。Agent Workspace 2.9.0 fixes the problems a full code review found in the phone-control guards, privacy, permissions, backup and restore, and stability, and replies now appear as they are written. After the update the app cannot go back to an older version, and a few things are asked again; see "Before you update".
 
@@ -170,7 +214,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - The notices in the APK carry the full license text of every bundled npm package and of CPython.
 - Install over the existing app; your data is kept.
 
-## 2.8.0 — 2026-11-02
+## Agent Workspace 2.8.0 — 2026-11-02
 
 2.8.0 新增任务回放短片、桌面工作室小组件、「演示一遍」录快捷操作和「以后都这样做」；运行中的任务显示计划步骤和用时；AI 运行的命令碰不到应用自己的数据。Agent Workspace 2.8.0 adds task replay films, a studio widget for the home screen, recording a shortcut by showing it once, and turning an answer into a scheduled task; a running task shows its plan and the time taken, and the commands the AI runs can no longer reach the app's own data.
 
@@ -266,7 +310,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Fixed: when the AI works the phone, a search box with rotating hot searches no longer makes its taps fail.
 - Install over the existing app; your data is kept.
 
-## 2.7.2 — 2026-10-31
+## Agent Workspace 2.7.2 — 2026-10-31
 
 2.7.2 修复工作室全屏查看时不能拖动旋转和双指缩放的问题。Agent Workspace 2.7.2 fixes turning and zooming the studio shown in full.
 
@@ -284,7 +328,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Fixed: in the studio and the campus, a drag or a pinch that started on a person's tag or a place's sign did nothing. It now turns and zooms the view; a tap on a tag or a sign still opens that person or place.
 - Install over the existing app; your data is kept.
 
-## 2.7.1 — 2026-10-31
+## Agent Workspace 2.7.1 — 2026-10-31
 
 2.7.1 让工作室背景在滑动和静止时看起来一样，AI 走动时画面更流畅，顶栏新增工作室按钮。Agent Workspace 2.7.1 keeps the studio backdrop looking the same while scrolling and at rest, draws it more smoothly while the AI walks, and adds a studio button to the header.
 
@@ -304,7 +348,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - New: with the studio behind the conversation, a studio button right of the title in the header shows it in full; × at the top left brings the conversation back.
 - Install over the existing app; your data is kept.
 
-## 2.7.0 — 2026-10-31
+## Agent Workspace 2.7.0 — 2026-10-31
 
 2.7.0 换了更安静的界面和新图标。液态玻璃风格下，聊天背后是 3D 工作室；工作室外面是园区，能看到知识库、工作区文件、定时任务和配对的电脑。Agent Workspace 2.7.0 has a quieter look and a new icon; under liquid glass the conversation sits over the 3D studio, and around the studio a campus shows the knowledge bases, the workspace's files, the scheduled tasks and the paired computers.
 
@@ -330,7 +374,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Fixed: in English, Japanese and Korean the message box's hint while a task runs was cut off.
 - Install over the existing app; your data is kept.
 
-## 2.6.1 — 2026-10-30
+## Agent Workspace 2.6.1 — 2026-10-30
 
 2.6.1 修复开着专家团时输入框下方按钮重叠的问题。Agent Workspace 2.6.1 fixes the buttons under the message box overlapping when Expert team is on.
 
@@ -348,7 +392,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Improved: Plan and Expert team are round buttons while off, like the permission and knowledge base buttons.
 - Install over the existing app; your data is kept.
 
-## 2.6.0 — 2026-10-30
+## Agent Workspace 2.6.0 — 2026-10-30
 
 2.6.0 新增专家团和 3D 工作室，能查论文、处理办公文件，回复可以导出，任务改过的文件可以恢复。Agent Workspace 2.6.0 adds the expert team and its 3D studio, papers and Office files, exporting a reply, and putting back the files a task changed.
 
@@ -382,7 +426,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Fixed: when a paragraph held two prices (such as A$40,000 and A$40k), the text between them was shown as an italic formula with its spaces gone.
 - Install over the existing app; your data is kept.
 
-## 2.5.2 — 2026-10-28
+## Agent Workspace 2.5.2 — 2026-10-28
 
 2.5.2 修复 2.5.1 更新后卡在启动界面的问题。Agent Workspace 2.5.2 fixes the app getting stuck on the start-up screen after the 2.5.1 update.
 
@@ -400,7 +444,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Improved: during a long start-up the loading screen says how long it has taken and why, instead of deciding after about a minute that the engine is not responding and restarting it.
 - Install over the existing app; your data is kept. On a phone that was stuck, the first start after installing 2.5.2 can take a minute or two; keep the app open. Later starts are back to normal.
 
-## 2.5.1 — 2026-10-28
+## Agent Workspace 2.5.1 — 2026-10-28
 
 2.5.1 改进第一次使用、本机模型和出错提示，AI 也能帮你找设置、改设置。Agent Workspace 2.5.1 improves the first start, on-device models and error messages, and the AI can now find and change the app's settings for you.
 
@@ -434,7 +478,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Fixed: after pairing a computer, Device connections kept showing it as never connected.
 - Install over the existing app; your data is kept.
 
-## 2.5.0 — 2026-10-27
+## Agent Workspace 2.5.0 — 2026-10-27
 
 2.5.0 新增和电脑版 Agent Workspace 互联。Agent Workspace 2.5.0 connects the phone with Agent Workspace on a Windows computer.
 
@@ -476,7 +520,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Note: some phones (ZTE, for one) pause the app about a minute after the screen locks. Meanwhile the phone cannot read the computer, and its approval requests and finished-task notifications arrive once the screen is on. Allowing the app to run in the background in the system settings lets them arrive while locked; the computer page says so and links to the setting.
 - Install over the existing app; your data is kept.
 
-## 2.4.0 — 2026-10-25
+## Agent Workspace 2.4.0 — 2026-10-25
 
 2.4.0 新增文件历史、按意思检索知识库、隐私路由和日文、韩文界面，并修复了一次全面检查中发现的问题。Agent Workspace 2.4.0 adds file history, search by meaning in the knowledge base, privacy routing and Japanese and Korean, and fixes what a full review of the app found.
 
@@ -534,7 +578,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Fixed: messages that appeared in English whatever the language are translated: notes on a task's output files, why a tool is unavailable on Device & tools, and an on-device model running out of memory; the approval card names every tool.
 - Install over the existing app; your data is kept.
 
-## 2.3.0 — 2026-10-23
+## Agent Workspace 2.3.0 — 2026-10-23
 
 2.3.0 新增长辈模式和应用体检，并更积极地检查更新。Agent Workspace 2.3.0 adds elder mode and an app check, and checks for updates more often.
 
@@ -560,7 +604,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Two new permissions: seeing the installed apps (for the app check) and requesting an app's removal (Android's uninstall confirmation).
 - Install over the existing app; your data is kept.
 
-## 2.2.0 — 2026-10-22
+## Agent Workspace 2.2.0 — 2026-10-22
 
 2.2.0 能把一次手机操作做成图文教程，能从任意一条消息分叉出新对话，能让另一个模型回答同一个问题并排对比，能把 AI 做的网页小工具放到桌面；新增实验性的后台操作，网页和长对话占用的上下文更少。Agent Workspace 2.2.0 turns a phone task into a picture guide, forks a conversation from any message, compares another model's answer to the same question, puts the small tools the AI makes on the home screen, adds an experimental background mode, and uses less context for web pages and long conversations.
 
@@ -590,7 +634,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Improved: step pictures are sharper; a step on a screen with a password field or other sensitive content is kept without its picture.
 - Install over the existing app; your data is kept.
 
-## 2.1.0 — 2026-10-19
+## Agent Workspace 2.1.0 — 2026-10-19
 
 2.1.0 让一个任务可以拆成几个子任务同时做，可以给单个任务设花费上限，能直接回复通知，AI 操作手机时会记下各个应用里的操作经验。Agent Workspace 2.1.0 splits a task into sub-tasks that run side by side, caps what one task may spend, replies to notifications directly, and keeps notes on how each app works while the AI operates the phone.
 
@@ -624,7 +668,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - New: the Device & tools page recognizes when accessibility is switched on in the system but the service is not running (common after an update or a crash) and says to turn it off and on again. On a phone where `WRITE_SECURE_SETTINGS` was granted with adb, one tap restarts it.
 - Install over the existing app; your data is kept.
 
-## 2.0.2 — 2026-10-18
+## Agent Workspace 2.0.2 — 2026-10-18
 
 2.0.2 可以连接局域网电脑上的 Ollama，并修复了几处显示问题。Agent Workspace 2.0.2 can connect to Ollama on a computer in your local network, and fixes a few display problems.
 
@@ -648,7 +692,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - The README is rewritten by feature, with new screenshots.
 - Install over the existing app; your data is kept.
 
-## 2.0.1 — 2026-10-17
+## Agent Workspace 2.0.1 — 2026-10-17
 
 2.0.1 修复了使用 DeepSeek 时任务一开始就失败的问题。Agent Workspace 2.0.1 fixes tasks failing at the start when using DeepSeek.
 
@@ -662,7 +706,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Fixed: when DeepSeek sent an empty finish reason while streaming, the task failed at once with "provider sent an invalid finish reason". An empty value now means the reply is not finished yet, and the reply completes normally. The same applies to other OpenAI-compatible providers.
 - Install over the existing app; your data is kept.
 
-## 2.0.0 — 2026-10-16
+## Agent Workspace 2.0.0 — 2026-10-16
 
 2.0.0 是一次大更新：全新的界面和启动动画；AI 操作手机更准，会处理随时弹出的广告，删除类按钮先问你，付款转账一律交还给你，读到可疑指令会收回托管授权，每一步都能回看；做过的手机操作可以存成快捷操作，能自动修复、能分享，定时或在充电、连上 Wi‑Fi、打开某个应用时自动运行；回复里有可以勾选、加日历、导航的卡片；圈选屏幕后直接拨号、导航、比价；通知摘要、每日早报、桌面 AI 卡片；发送身份证号和银行卡号前提醒；计划模式、技能、按用途分配模型、记忆分主题、对话导出、应用锁、繁体中文界面，以及更稳的后台运行和诊断。Agent Workspace 2.0.0 is a big update: a redesigned interface and launch animation; more accurate phone control that deals with ads popping up at any moment, asks before delete buttons, never pays or transfers money, takes back advance approval when it reads suspicious instructions, and lets you replay every step; phone tasks saved as shortcuts that heal themselves, can be shared, and run on a schedule or when the phone starts charging, joins Wi‑Fi or opens an app; cards in replies that you can tick, add to the calendar or navigate to; call, navigate or compare prices straight from a circled part of the screen; a notification digest, a morning briefing and an AI card on the home screen; a reminder before ID card and bank card numbers are sent; plan mode, skills, models by purpose, memory by topic, conversation export, app lock, a Traditional Chinese interface, and steadier background running and diagnostics.
 
@@ -876,7 +920,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 **Upgrading**
 - Install over the existing app or update in the app; your data is kept.
 
-## 1.6.0 — 2026-10-13
+## Agent Workspace 1.6.0 — 2026-10-13
 
 手机操控版：在任何应用里从悬浮球呼出小窗，直接告诉 AI 要做什么，它替你看屏幕、点按、滑动和输入；读屏更小更快、能按名字打开应用、能输入文字，新增托管模式和“实时画面”；照片和文件选好就进当前对话，大图自动压缩。Phone control release: open a small window from the floating bubble in any app and tell the agent what to do there; it looks at the screen, taps, swipes and types for you. Smaller, faster screen reading, apps opened by name, working text input, a hosted mode and a live screen; picked photos and files go straight into the conversation and large pictures are shrunk.
 
@@ -964,7 +1008,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 **Upgrading**
 - Install over the existing app or update in the app; your data is kept.
 
-## 1.5.0 — 2026-10-12
+## Agent Workspace 1.5.0 — 2026-10-12
 
 动效与速度版：全面重做的动画、点一下展开的悬浮球、带“拉满”特效的思考程度面板；更多服务商的缓存省钱模式；扫描版 PDF 和网页可以进知识库；启动和删除对话快了很多。Motion and speed release: reworked animations, a floating bubble that fans out on tap, a reasoning-effort sheet with a full-power effect; prompt caching for more providers; scanned PDFs and web pages in the knowledge base; much faster start and conversation deletion.
 
@@ -1038,7 +1082,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Cold start went from about 8 s to about 3 s (the engine's part from 6.1 s to 1.5 s): the full database consistency check runs once per database file (and again weekly and after each update), and recovering interrupted tasks reads only task records.
 - Deleting a conversation went from 2.5–3 s to about 0.2 s.
 
-## 1.4.0 — 2026-10-11
+## Agent Workspace 1.4.0 — 2026-10-11
 
 功能版：多个知识库、工作区文件管理、真正删除对话、DeepSeek 缓存命中大幅提高、录音速记、定时任务可在默认模式运行。Feature release: several knowledge bases, file management, real conversation deletion, much higher DeepSeek cache hits, voice notes, and scheduled tasks in the default mode.
 
@@ -1140,7 +1184,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 **Upgrading**
 - Install over the existing app or update in the app; your data is kept, and existing knowledge base documents go into the Default knowledge base. Voice notes need the speech model from Local models.
 
-## 1.3.0 — 2026-10-11
+## Agent Workspace 1.3.0 — 2026-10-11
 
 功能版：圈选提问、离线语音识别、桌面小组件，长任务更顺畅。Feature release: circle to ask, offline speech recognition, home screen widgets, and smoother long tasks.
 
@@ -1218,7 +1262,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 **Upgrading**
 - Install over the existing app or update in the app; your data is kept. Offline speech recognition needs the speech model from Local models; add widgets from Menu → Global entry.
 
-## 1.2.1 — 2026-10-10
+## Agent Workspace 1.2.1 — 2026-10-10
 
 修复版：悬浮球截屏提问的截图会加到上一个会话。Hotfix: a floating-bubble screenshot could be attached to the previous conversation.
 
@@ -1236,7 +1280,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 **Upgrading**
 - Install over the existing app or update in the app; your data is kept. A screenshot that was added to an older conversation's draft can be removed with the × next to it.
 
-## 1.2.0 — 2026-10-10
+## Agent Workspace 1.2.0 — 2026-10-10
 
 功能版：知识库、闹钟与日历，本机模型更可靠。Feature release: a knowledge base, alarms and calendar, and more reliable on-device models.
 
@@ -1306,7 +1350,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Install over the existing app or update in the app; your data is kept.
 - The app now declares the "set alarm" and calendar permissions. Calendar access is requested only when you tap Device & tools → Calendar; alarms and timers need no extra permission.
 
-## 1.1.2 — 2026-10-10
+## Agent Workspace 1.1.2 — 2026-10-10
 
 修复版：Android 15 及以上的手机可能打不开应用。Hotfix: the app could fail to open on Android 15 and later.
 
@@ -1326,7 +1370,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 **Upgrading**
 - Install over the existing app; your data is kept. If the app no longer opens, download the APK from this release and install it over the current one.
 
-## 1.1.1 — 2026-10-09
+## Agent Workspace 1.1.1 — 2026-10-09
 
 本机模型改进版。On-device model release.
 
@@ -1380,7 +1424,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Install over 1.1.0 or update from inside the app; data is kept.
 - After switching to an on-device model, the first conversation still needs about a minute for the system prompt; new conversations after that are quick.
 
-## 1.1.0 — 2026-10-07
+## Agent Workspace 1.1.0 — 2026-10-07
 
 功能版。Feature release.
 
@@ -1450,7 +1494,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Install over 1.0.x or update from inside the app; data is kept.
 - The floating bubble needs permission to display over other apps and notification rules need notification access; both are requested only when you turn the feature on.
 
-## 1.0.1 — 2026-10-06
+## Agent Workspace 1.0.1 — 2026-10-06
 
 修复与改进版。Fixes and improvements.
 
@@ -1510,7 +1554,7 @@ identity and signing key. Fresh install; it does not upgrade upstream builds.
 - Install over 1.0.0; data is kept. From 1.0.1 on, later versions can be installed from inside the app.
 - The 1.0.1 package was replaced once on 2026-10-06 to add the compatibility fixes above. If you installed the earlier 1.0.1 that day, the in-app updater will not offer the same version number again; download it from the release page and install over it (data is kept).
 
-## 1.0.0 — 2026-10-05
+## Agent Workspace 1.0.0 — 2026-10-05
 
 首个正式版。First stable release.
 

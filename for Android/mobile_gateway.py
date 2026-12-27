@@ -520,7 +520,18 @@ class _Handler(BaseHTTPRequestHandler):
             if self._api.management is None:
                 self._reply(503, {"error": {"message": "fabric is unavailable", "type": "cardinal_unavailable"}})
                 return
-            self._reply(200, self._api.management.fabric_openai_models())
+            try:
+                models = self._api.management.fabric_openai_models()
+            except PermissionError:
+                self._reply(403, {"error": {
+                    "message": "the OpenAI-compatible loopback endpoint is disabled in Fabric settings",
+                    "type": "cardinal_policy_error", "code": "loopback_disabled",
+                }})
+                return
+            except ValueError as error:
+                self._reply(400, {"error": {"message": str(error), "type": "invalid_request_error"}})
+                return
+            self._reply(200, models)
             return
         if path.rstrip("/") == "/mobile/attachments":
             try:

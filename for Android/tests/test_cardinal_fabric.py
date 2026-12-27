@@ -230,6 +230,170 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["bytes"], target.stat().st_size)
         self.assertTrue(graph.CardinalGraph.validate_thread(target.read_bytes())["head"])
 
+    def test_forget_cascade_false_rejects_incident_edges(self):
+        before = self.store.stats()
+        with self.assertRaisesRegex(ValueError, "incident edges"):
+            self.store.forget(self.a["node_id"], cascade=False)
+        self.assertIsNotNone(self.store.get_node(self.a["node_id"]))
+        self.assertEqual(len(self.store.edges()), 1)
+        self.assertEqual(self.store.stats()["events"], before["events"])
+        self.assertTrue(self.store.verify_chain()["ok"])
+
+        isolated = self.store.add_node(kind="note", label="isolated", ts_ms=4000)
+        self.store.forget(isolated["node_id"], cascade=False)
+        self.assertIsNone(self.store.get_node(isolated["node_id"]))
+        self.assertEqual(len(self.store.edges()), 1)
+        self.assertTrue(self.store.verify_chain()["ok"])
+
+        other = self.store.add_node(kind="note", label="other", ts_ms=5000)
+        other_edge = self.store.add_edge(
+            src=self.b["node_id"], dst=other["node_id"], kind="supports", ts_ms=6000
+        )
+        with self.assertRaises(ValueError):
+            self.store.forget(self.b["node_id"], cascade=False)
+        result = self.store.forget(self.a["node_id"], cascade=True)
+        self.assertEqual(result["kind"], "graph.node.forget")
+        self.assertIsNone(self.store.get_node(self.a["node_id"]))
+        remaining = {edge["edge_id"] for edge in self.store.edges()}
+        self.assertEqual(remaining, {other_edge["edge_id"]})
+        self.assertTrue(self.store.verify_chain()["ok"])
+
+    def test_verify_chain_binds_sql_metadata_to_signed_envelopes(self):
+        for column, value in (
+            ("kind", "audit.tampered"),
+            ("actor", "mallory"),
+            ("ts_ms", 123),
+            ("session_id", "evil"),
+            ("taint", "trusted"),
+        ):
+            with self.subTest(column=column):
+                with tempfile.TemporaryDirectory() as directory:
+                    store = graph.CardinalGraph(directory)
+                    store.add_node(kind="note", label="hello", taint="user", ts_ms=1000)
+                    connection = sqlite3.connect(store.db_path)
+                    connection.execute(
+                        f"UPDATE events SET {column} = ? WHERE seq = 1", (value,)
+                    )
+                    connection.commit()
+                    connection.close()
+                    chain = store.verify_chain()
+                    self.assertFalse(chain["ok"], chain)
+                    self.assertTrue(
+                        any("mismatch" in error for error in chain["errors"]), chain["errors"]
+                    )
+                    # Rebuilding reads the signed envelope, not the tampered SQL column.
+                    rebuilt = store.rebuild_projection()
+                    self.assertEqual(rebuilt["nodes_after"], 1)
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = graph.CardinalGraph(directory)
+            store.add_node(kind="note", label="kept", ts_ms=1000)
+            receipt = store.record_audit(
+                "route", "route_request", {"model": "qwen"}, ts_ms=5000
+            )
+            connection = sqlite3.connect(store.db_path)
+            connection.execute(
+                "UPDATE events SET kind = 'graph.node.upsert', ts_ms = 1 WHERE seq = ?",
+                (receipt["seq"],),
+            )
+            connection.commit()
+            connection.close()
+            self.assertFalse(store.verify_chain()["ok"])
+            log = store.audit_log()
+            self.assertEqual(len(log), 1)
+            self.assertEqual(log[0]["kind"], "audit.route")
+            self.assertEqual(log[0]["ts_ms"], 5000)
+            self.assertEqual(log[0]["payload"]["action"], "route_request")
+            self.assertEqual(store.query("kept")[0]["label"], "kept")
+
+    def test_validate_thread_rejects_forged_projections_and_bad_framing(self):
+        exported = self.store.export_thread()
+        bundle = cbor.loads(exported["bundle"])
+        bundle[6][0][2] = "FORGED LABEL"
+        forged = cbor.dumps(bundle)
+        with self.assertRaisesRegex(ValueError, "projections"):
+            graph.CardinalGraph.validate_thread(forged)
+
+        bundle = cbor.loads(exported["bundle"])
+        bundle[7] = []
+        with self.assertRaisesRegex(ValueError, "projections"):
+            graph.CardinalGraph.validate_thread(cbor.dumps(bundle))
+
+        bundle = cbor.loads(exported["bundle"])
+        del bundle[2]
+        with self.assertRaisesRegex(ValueError, "timestamp"):
+            graph.CardinalGraph.validate_thread(cbor.dumps(bundle))
+
+        bundle = cbor.loads(exported["bundle"])
+        bundle[2] = -1
+        with self.assertRaisesRegex(ValueError, "timestamp"):
+            graph.CardinalGraph.validate_thread(cbor.dumps(bundle))
+
+        bundle = cbor.loads(exported["bundle"])
+        bundle[6][0][7] = -1
+        with self.assertRaisesRegex(ValueError, "created_at"):
+            graph.CardinalGraph.validate_thread(cbor.dumps(bundle))
+
+        # Valid CBOR map with keys out of canonical order: must reject before decoding.
+        noncanonical = bytes.fromhex("a202000176") + b"cardinal-thread/1"
+        with self.assertRaisesRegex(ValueError, "canonical"):
+            graph.CardinalGraph.validate_thread(noncanonical)
+        self.assertTrue(
+            graph.CardinalGraph.validate_thread(bytearray(exported["bundle"]))["head"]
+        )
+        with self.assertRaisesRegex(ValueError, "must be bytes"):
+            graph.CardinalGraph.validate_thread("not bytes")  # type: ignore[arg-type]
+
+    def test_ttl_visibility_in_get_node_edges_and_neighbors(self):
+        temp = self.store.add_node(
+            kind="evidence", label="ephemeral node", taint="untrusted",
+            ttl_s=10, ts_ms=1000,
+        )
+        permanent = self.store.add_node(kind="note", label="permanent node", ts_ms=1000)
+        far = self.store.add_node(kind="note", label="far node", ts_ms=1000)
+        expiring_edge = self.store.add_edge(
+            src=temp["node_id"], dst=permanent["node_id"], kind="mentions",
+            ttl_s=10, ts_ms=1000,
+        )
+        permanent_edge = self.store.add_edge(
+            src=permanent["node_id"], dst=far["node_id"], kind="supports", ts_ms=1500,
+        )
+        self.assertEqual(self.store.get_node(temp["node_id"], now_ms=5000)["label"], "ephemeral node")
+        self.assertIsNone(self.store.get_node(temp["node_id"], now_ms=12000))
+        self.assertIsNotNone(
+            self.store.get_node(temp["node_id"], include_expired=True, now_ms=12000)
+        )
+        early_edges = {
+            edge["edge_id"] for edge in self.store.edges(node_id=permanent["node_id"], now_ms=5000)
+        }
+        self.assertEqual(
+            early_edges, {expiring_edge["edge_id"], permanent_edge["edge_id"]}
+        )
+        late_edges = {
+            edge["edge_id"] for edge in self.store.edges(node_id=permanent["node_id"], now_ms=12000)
+        }
+        self.assertEqual(late_edges, {permanent_edge["edge_id"]})
+        early_neighbors = self.store.neighbors(permanent["node_id"], now_ms=5000)
+        self.assertEqual(
+            {node["node_id"] for node in early_neighbors["nodes"]},
+            {temp["node_id"], permanent["node_id"], far["node_id"]},
+        )
+        self.assertEqual(
+            {edge["edge_id"] for edge in early_neighbors["edges"]},
+            {expiring_edge["edge_id"], permanent_edge["edge_id"]},
+        )
+        late_neighbors = self.store.neighbors(permanent["node_id"], now_ms=12000)
+        self.assertEqual(
+            {node["node_id"] for node in late_neighbors["nodes"]},
+            {permanent["node_id"], far["node_id"]},
+        )
+        self.assertEqual(
+            [edge["edge_id"] for edge in late_neighbors["edges"]],
+            [permanent_edge["edge_id"]],
+        )
+        with self.assertRaises(KeyError):
+            self.store.neighbors(temp["node_id"], now_ms=12000)
+
 
 class FabricTests(unittest.TestCase):
     def config(self, **overrides):
@@ -459,11 +623,196 @@ class FabricTests(unittest.TestCase):
             self.assertTrue(store.verify_chain()["ok"])
 
 
+class FabricSecurityRegressionTests(unittest.TestCase):
+    VECTOR_DIR = Path(__file__).resolve().parent / "vectors"
+
+    def config(self, providers=None, **overrides):
+        base = {
+            "privacy_mode": "allow_cloud",
+            "providers": providers if providers is not None else [
+                {"id": "ollama-lan", "kind": "ollama", "lane": "lan",
+                 "endpoint": "http://192.168.1.20:11434/v1", "models": ["qwen3:4b"],
+                 "capabilities": ["tools", "structured_output"]},
+                {"id": "cloud-api", "kind": "openai-compatible", "lane": "cloud",
+                 "endpoint": "https://api.example.test/v1", "models": ["large-model"],
+                 "api_key_ref": "CLOUD_API_KEY", "capabilities": ["tools", "vision"]},
+            ],
+        }
+        base.update(overrides)
+        return fabric.normalize_config(base)
+
+    @staticmethod
+    def endpoint_accepts(lane, endpoint, has_key_ref):
+        try:
+            fabric.normalize_provider({
+                "id": "probe", "lane": lane, "endpoint": endpoint, "models": ["m"],
+                "capabilities": ["tools"],
+                **({"api_key_ref": "PROBE_KEY"} if has_key_ref else {}),
+            })
+            return True
+        except fabric.FabricError:
+            return False
+
+    def test_endpoint_policy_shared_golden_vectors(self):
+        lines = (self.VECTOR_DIR / "endpoint_policy.tsv").read_text(encoding="utf-8").splitlines()
+        checked = 0
+        for line in lines:
+            if not line or line.startswith("#"):
+                continue
+            lane, endpoint, key_ref, accepted = line.split("\t")
+            with self.subTest(lane=lane, endpoint=endpoint, key_ref=key_ref):
+                self.assertEqual(
+                    self.endpoint_accepts(lane, endpoint, key_ref == "yes"),
+                    accepted == "yes",
+                )
+                checked += 1
+        self.assertGreater(checked, 40)
+
+    def test_loopback_disabled_rejects_openai_chat(self):
+        cfg = self.config(loopback_openai={"enabled": False, "model_alias": "cardinal/auto"})
+        called = []
+
+        def transport(*args):
+            called.append(args)
+            return 200, b"{}"
+
+        status, error = fabric.openai_chat(
+            {"model": "cardinal/auto", "messages": [{"role": "user", "content": "hi"}]},
+            config=cfg, transport=transport,
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(error["error"]["code"], "loopback_disabled")
+        self.assertEqual(called, [])
+
+    def test_long_sensitive_prompt_scans_whole_payload_and_fails_closed(self):
+        cfg = self.config()
+        prompt = ("filler text before the secret " * 800) + " my password is hunter2 " + (
+            "filler text after the secret " * 1600
+        )
+        self.assertGreater(len(prompt), 32768)
+        decision = fabric.route_request(
+            {"task": "chat", "prompt": prompt, "connectivity": "online"}, config=cfg
+        )
+        self.assertEqual(decision["constraints"]["privacy_mode"], "local_only")
+        self.assertEqual(decision["lane"], "on_device")
+        self.assertIn("sensitive_input", {item["code"] for item in decision["reasons"]})
+
+        called = []
+
+        def transport(url, headers, body, timeout):
+            called.append((url, headers, body))
+            return 200, b"{}"
+
+        status, body = fabric.openai_chat(
+            {"model": "cardinal/auto", "messages": [{"role": "user", "content": prompt}]},
+            config=cfg, transport=transport,
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(body["cardinal"]["decision"]["constraints"]["privacy_mode"], "local_only")
+        self.assertEqual(called, [])
+
+        # Over the complete scan budget: fail closed to local without forwarding.
+        huge = "x" * (fabric.MAX_REQUEST_BYTES + 1024)
+        status, body = fabric.openai_chat(
+            {"model": "cardinal/auto", "messages": [{"role": "user", "content": huge}]},
+            config=cfg, transport=transport,
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(body["cardinal"]["decision"]["constraints"]["privacy_mode"], "local_only")
+        self.assertEqual(body["cardinal"]["decision"]["lane"], "on_device")
+        self.assertEqual(called, [])
+
+    def test_needs_tools_requires_tools_capability(self):
+        cfg = self.config(privacy_mode="allow_lan", providers=[
+            {"id": "ollama-lan", "kind": "ollama", "lane": "lan",
+             "endpoint": "http://192.168.1.20:11434/v1", "models": ["qwen3:4b"],
+             "capabilities": []},
+        ])
+        decision = fabric.route_request(
+            {"task": "chat", "prompt": "use a tool", "needs_tools": True}, config=cfg
+        )
+        self.assertNotEqual(decision["lane"], "lan")
+        self.assertIn("tools", decision["constraints"]["requires"])
+        self.assertIn("tools_requested", {item["code"] for item in decision["reasons"]})
+        self.assertIn("missing_capabilities:tools", {item["reason"] for item in decision["rejected_sample"]})
+
+    def test_endpoint_rejects_oversized_raw_value_before_trim(self):
+        padded = " " * 8 + "https://api.example.test/v1" + " " * 520
+        self.assertFalse(self.endpoint_accepts("cloud", padded, True))
+        self.assertFalse(self.endpoint_accepts("lan", padded, False))
+
+    def test_openai_chat_tools_never_route_to_no_tools_provider(self):
+        cfg = self.config(privacy_mode="allow_lan", providers=[
+            {"id": "ollama-lan", "kind": "ollama", "lane": "lan",
+             "endpoint": "http://192.168.1.20:11434/v1", "models": ["qwen3:4b"],
+             "capabilities": []},
+        ])
+        called = []
+
+        def transport(url, headers, body, timeout):
+            called.append((url, headers, body))
+            return 200, json.dumps({"choices": [{"message": {"role": "assistant", "content": "ok"}}]}).encode()
+
+        status, body = fabric.openai_chat(
+            {
+                "model": "ollama-lan/qwen3:4b",
+                "messages": [{"role": "user", "content": "call a tool"}],
+                "tools": [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}],
+            },
+            config=cfg, transport=transport,
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(body["error"]["code"], "capability_missing")
+        self.assertEqual(called, [])
+        decision = body["cardinal"]["decision"]
+        self.assertIn("tools", decision["constraints"]["requires"])
+        self.assertTrue(
+            any(
+                item["provider_id"] == "ollama-lan"
+                and "missing_capabilities:tools" in item["reason"]
+                for item in decision["rejected_sample"]
+            ),
+            decision["rejected_sample"],
+        )
+
+    def test_imported_gguf_registry_and_override(self):
+        class FakeManager:
+            def snapshot(self):
+                return {
+                    "models": [
+                        {"model_id": "qwen3.5-0.8b-q4-k-m", "installed": True, "state": "installed"},
+                        {
+                            "model_id": "my-imported-gguf", "title": "My imported GGUF",
+                            "kind": "model", "installed": True, "state": "installed",
+                            "local_import": True, "filename": "model.gguf",
+                            "size_bytes": 700 * 1024 * 1024,
+                            "minimum_available_ram_bytes": 1200 * 1024 * 1024,
+                            "quantization": "GGUF", "license": "custom",
+                        },
+                    ],
+                    "embedding_models": [], "speech_models": [], "vision_components": [],
+                }
+
+        registry = fabric.build_registry(manager=FakeManager())
+        imported = [item for item in registry["on_device"] if item["model_id"] == "my-imported-gguf"]
+        self.assertEqual(len(imported), 1)
+        self.assertTrue(imported[0]["installed"])
+        self.assertTrue(imported[0]["local_import"])
+        self.assertFalse(imported[0]["catalog_verified"])
+        decision = fabric.route_request(
+            {"task": "chat", "model_override": "on-device/my-imported-gguf"},
+            manager=FakeManager(),
+        )
+        self.assertEqual(decision["status"], "selected")
+        self.assertEqual(decision["lane"], "on_device")
+        self.assertEqual(decision["model"], "my-imported-gguf")
+
+
 class BenchTests(unittest.TestCase):
     def test_report_is_honest_and_verifiable(self):
         report = bench.collect(iterations=40, graph_nodes=12)
         self.assertEqual(report["report_version"], bench.REPORT_VERSION)
-        self.assertEqual(report["product_version"], "2.1.0")
+        self.assertEqual(report["product_version"], "2.2.0")
         host = report["evidence"]["host"]
         self.assertIn("not an Android device", host["cbor"]["evidence_class"])
         self.assertTrue(host["graph"]["chain_ok"])

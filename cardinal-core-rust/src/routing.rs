@@ -494,6 +494,136 @@ fn capabilities_match(required: &[Capability], available: &[Capability], task: T
     missing_capabilities(required, available, task, false).is_empty()
 }
 
+/// Enforce the provider endpoint policy shared with `for Android/cardinal_fabric.py`.
+///
+/// Cloud lanes require HTTPS and must not target loopback/private/link-local networks or
+/// internal-only hostnames. Loopback and unspecified endpoints are reserved for the app's
+/// embedded runtime. Plain HTTP is accepted only for a private LAN IP address, and API
+/// credential references are never accepted over plain HTTP.
+pub fn check_provider_endpoint(
+    lane: Lane,
+    endpoint: &str,
+    has_key_ref: bool,
+) -> Result<(), &'static str> {
+    if endpoint.len() > 512 {
+        return Err("invalid_url");
+    }
+    let trimmed = endpoint.trim();
+    if trimmed.is_empty() {
+        return Err("invalid_url");
+    }
+    let (scheme, rest) = trimmed
+        .split_once("://")
+        .ok_or("invalid_url")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return Err("invalid_url");
+    }
+    if rest.contains('?') || rest.contains('#') {
+        return Err("query_or_fragment");
+    }
+    let (authority, _path) = match rest.find('/') {
+        Some(index) => (&rest[..index], &rest[index..]),
+        None => (rest, ""),
+    };
+    if authority.is_empty() || authority.contains('@') {
+        return Err("credentials_in_endpoint");
+    }
+    let valid_port = |port: &str| {
+        !port.is_empty()
+            && port.bytes().all(|byte| byte.is_ascii_digit())
+            && port.parse::<u32>().map(|value| value <= 65535).unwrap_or(false)
+    };
+    let (host_raw, port_ok) = if let Some(after_open) = authority.strip_prefix('[') {
+        let (inside, after_close) = after_open
+            .split_once(']')
+            .ok_or("invalid_url")?;
+        let port_ok = match after_close {
+            "" => true,
+            _ => match after_close.strip_prefix(':') {
+                Some(port) => valid_port(port),
+                None => false,
+            },
+        };
+        (inside.to_string(), port_ok)
+    } else {
+        let mut parts = authority.splitn(2, ':');
+        let host = parts.next().unwrap_or("");
+        let port_ok = match parts.next() {
+            None => true,
+            Some(port) => valid_port(port),
+        };
+        if host.contains(':') {
+            (String::new(), false)
+        } else {
+            (host.to_string(), port_ok)
+        }
+    };
+    if host_raw.is_empty() || !port_ok {
+        return Err("invalid_url");
+    }
+    let host = host_raw.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() || host == "localhost" || host.ends_with(".localhost") {
+        return Err("loopback_endpoint");
+    }
+    let ip: Option<std::net::IpAddr> = if host_raw.contains(':') {
+        Some(std::net::IpAddr::V6(host.parse().map_err(|_| "invalid_url")?))
+    } else if host_raw.bytes().all(|byte| byte.is_ascii_digit() || byte == b'.') && host_raw.contains('.') {
+        Some(std::net::IpAddr::V4(host.parse().map_err(|_| "invalid_url")?))
+    } else {
+        None
+    };
+    if let Some(address) = ip {
+        let mapped = match address {
+            std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map(std::net::IpAddr::V4),
+            _ => None,
+        };
+        let address = mapped.unwrap_or(address);
+        let loopback = address.is_loopback();
+        let unspecified = address.is_unspecified();
+        let link_local = match address {
+            std::net::IpAddr::V4(v4) => v4.is_link_local(),
+            std::net::IpAddr::V6(v6) => {
+                let segments = v6.segments();
+                (segments[0] & 0xffc0) == 0xfe80
+            }
+        };
+        let multicast = address.is_multicast();
+        if loopback || unspecified || link_local || multicast {
+            return Err("loopback_endpoint");
+        }
+        let private = match address {
+            std::net::IpAddr::V4(v4) => {
+                let octets = v4.octets();
+                octets[0] == 10
+                    || (octets[0] == 172 && (16..=31).contains(&octets[1]))
+                    || (octets[0] == 192 && octets[1] == 168)
+            }
+            std::net::IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00,
+        };
+        if private && lane != Lane::Lan {
+            return Err("private_cloud_endpoint");
+        }
+        if lane == Lane::Lan && scheme == "http" && !private {
+            return Err("insecure_lan_endpoint");
+        }
+    } else {
+        if lane == Lane::Cloud && (host.ends_with(".local") || host.ends_with(".internal")) {
+            return Err("local_cloud_endpoint");
+        }
+        if lane == Lane::Lan && scheme == "http" {
+            return Err("insecure_lan_endpoint");
+        }
+    }
+    if lane == Lane::Cloud && scheme != "https" {
+        return Err("cloud_requires_https");
+    }
+    if has_key_ref && scheme == "http" {
+        return Err("credentials_over_http");
+    }
+    Ok(())
+}
+
 /// Evaluate the routing policy deterministically and explain the outcome.
 pub fn route(
     request: &RouteRequest,
@@ -501,6 +631,9 @@ pub fn route(
     models: &[ModelSpec],
 ) -> RouteDecision {
     let mut requires = request.requires.clone();
+    if request.needs_tools && !requires.contains(&Capability::Tools) {
+        requires.push(Capability::Tools);
+    }
     requires.sort_by_key(|capability| capability.as_str());
     requires.dedup();
 
@@ -654,6 +787,14 @@ pub fn route(
         }
         if !provider.enabled {
             reject(&base, "provider_disabled".to_string(), &mut rejected);
+            continue;
+        }
+        if let Err(code) = check_provider_endpoint(
+            provider.lane,
+            &provider.endpoint,
+            provider.api_key_ref.as_deref().map(|value| !value.is_empty()).unwrap_or(false),
+        ) {
+            reject(&base, format!("invalid_endpoint:{code}"), &mut rejected);
             continue;
         }
         if provider.lane == Lane::Lan && privacy_mode == PrivacyMode::LocalOnly {

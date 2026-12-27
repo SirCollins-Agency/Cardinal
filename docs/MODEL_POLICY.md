@@ -72,7 +72,7 @@ Memory estimate model (`for Android/kotlin_app/src/main/kotlin/com/origin/cardin
   unverified/imported models use conservative allowances (`128 KiB/token` KV) so they are never
   under-counted.
 
-These are version-1.0 estimates and policy, not a promise of a specific token throughput on a
+These are policy estimates, not a promise of a specific token throughput on a
 specific phone. Device measurements belong in [BENCHMARKS.md](BENCHMARKS.md).
 
 ## LAN and cloud lanes
@@ -87,5 +87,5 @@ specific phone. Device measurements belong in [BENCHMARKS.md](BENCHMARKS.md).
 
 Evaluated candidates are documented in [fabric/CANDIDATES.md](fabric/CANDIDATES.md) with a machine
 manifest at [fabric/candidates.json](fabric/candidates.json). They are not bundled, not
-auto-downloaded and not router-selectable in 1.0 until a pinned SHA-256, license review and device
+auto-downloaded and not router-selectable until a pinned SHA-256, license review and device
 evaluation are complete.

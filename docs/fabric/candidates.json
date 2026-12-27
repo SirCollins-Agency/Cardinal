@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "verified_at": "2026-12-26",
-  "policy": "evaluation-only; not bundled, not auto-downloaded, not router-selectable in Cardinal 1.0.0",
+  "policy": "evaluation-only; not bundled, not auto-downloaded, not router-selectable",
   "candidates": [
     {
       "model_id": "botpsy-0.8b-q4-k-m",
@@ -13,7 +13,7 @@
       "status": "evaluation-only",
       "tags": ["qwen3_5", "tool-calling", "agentic", "gguf"],
       "pinned_sha256": null,
-      "notes": "Official QVAC GGUF repository verified; image/projector and runtime compatibility not yet audited, so 1.0 does not pin or download it."
+      "notes": "Official QVAC GGUF repository verified; image/projector and runtime compatibility not yet audited, so Cardinal does not pin or download it."
     },
     {
       "model_id": "botpsy-0.8b-q8-0",
@@ -73,7 +73,7 @@
       "status": "runtime-not-integrated",
       "tags": ["rwkv7", "llama.cpp", "text-classification"],
       "pinned_sha256": null,
-      "notes": "GGUF verified, but the model is a decision/classification head rather than a chat agent; requires a separate runtime path. Not selectable in 1.0."
+      "notes": "GGUF verified, but the model is a decision/classification head rather than a chat agent; requires a separate runtime path. Not selectable."
     }
   ]
 }

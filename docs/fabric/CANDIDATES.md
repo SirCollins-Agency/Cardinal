@@ -1,7 +1,7 @@
 # Candidate models (evaluation only)
 
 These models were evaluated for possible later Cardinal catalog inclusion. **They are not bundled,
-not downloaded automatically, and not selectable by the 1.0 router.** A candidate becomes an
+not downloaded automatically, and not selectable by the router.** A candidate becomes an
 official catalog entry only after:
 
 1. a pinned GGUF (or converted artifact) with recorded revision, filename, byte size and SHA-256;
@@ -25,7 +25,7 @@ The machine-readable manifest is [candidates.json](candidates.json); license not
 
 ## Existing catalog vs candidates
 
-The 1.0 app ships no weights. Users may choose to download the existing verified catalog models
+Cardinal ships no candidate weights. Users may choose to download the existing verified catalog models
 (Qwen3/Qwen3.5, Gemma 4 E2B, EmbeddingGemma, SenseVoice) from their upstream publishers through the
 app, or import any GGUF they already have after local validation. Importing a GGUF is a user action
 and does not imply Cardinal endorses or redistributes it.

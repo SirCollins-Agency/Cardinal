@@ -8,7 +8,7 @@
 <p align="center"><strong>Your device. Your model. Your rules.</strong><br><em>Consider it handled — then show the proof.</em></p>
 
 <p align="center">
-  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Cardinal%202.1.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a>
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Cardinal%202.2.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a and x86_64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
@@ -16,7 +16,7 @@
 
 Cardinal turns an Android 8.0+ (API 26+) phone with 3.5–4 GB+ RAM into a private, local-first agent workspace. It plans and carries out multi-step tasks with real tools — files, PDFs, web, an optional Linux toolchain and Android system actions — and, with the accessibility service enabled, operates other apps when you ask. Models are interchangeable cartridges: cloud APIs you choose, Ollama/LocalAI on your LAN, or on-device GGUF models through llama.cpp. Everything ships in one APK; no Termux or root is needed.
 
-**Cardinal 2.1.0** is the current release (`com.origin.cardinal`, signed and distributed from this repository). It keeps the mature Android agent runtime inherited from [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) (Apache-2.0) and the Cardinal **Intelligence Fabric** — canonical CBOR envelopes, an explainable model router, a local event-sourced context graph, a Rust core built into the APK and invoked by the Android runtime, and an evidence-first benchmark harness. Cardinal 2.1.0 focuses on dependable conversations: context recovery instead of context-budget dead ends, first-class imported GGUF models, and reliable English fallback/localization. See [What is new in Cardinal 2.1.0](#what-is-new-in-cardinal-210) and [docs/](docs/README.md).
+**Cardinal 2.2.0** is the current release (`com.origin.cardinal`, signed and distributed from this repository). It keeps the mature Android agent runtime inherited from [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android) (Apache-2.0) and the Cardinal **Intelligence Fabric** — canonical CBOR envelopes, an explainable model router, a local event-sourced context graph, a Rust core built into the APK and invoked by the Android runtime, and an evidence-first benchmark harness. Cardinal 2.2.0 hardens the Fabric and graph boundaries, makes imported GGUF discovery complete across Python and Rust, speeds up chat start by deferring context planning, and ships a non-empty MCP/UTCP extension inventory with explicit consent. See [What is new in Cardinal 2.2.0](#what-is-new-in-cardinal-220) and [docs/](docs/README.md).
 
 ## Download APK
 
@@ -24,7 +24,7 @@ Cardinal turns an Android 8.0+ (API 26+) phone with 3.5–4 GB+ RAM into a priva
   <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20Download%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="Download Cardinal-android.apk"></a>
 </p>
 
-Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)) and install `Cardinal-android.apk`. The release notes publish the APK's SHA-256 and GitHub also exposes the asset's digest. Cardinal 2.1.0 keeps its own package (`com.origin.cardinal`), upgrades Cardinal 1.0.0 in place, and installs side by side with — without upgrading — upstream Agent Workspace builds.
+Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)) and install `Cardinal-android.apk`. The release notes publish the APK's SHA-256 and GitHub also exposes the asset's digest. Cardinal 2.2.0 keeps its own package (`com.origin.cardinal`), upgrades Cardinal 1.0.0 and 2.1.0 in place, and installs side by side with — without upgrading — upstream Agent Workspace builds.
 
 - **Requirements:** Android 8.0 (API 26) or newer, 64-bit ARM (`arm64-v8a`, preferred) or `x86_64`, 3.5–4 GB+ RAM class (4 GB recommended; 0.8B Q4 models are the intended fit on 3.5–4 GB phones). 32-bit-only phones cannot install it.
 - **Interface:** rendered by the system Android System WebView (Chromium 80+). If WebView is missing or too old, Cardinal explains why and links to the store.
@@ -32,7 +32,15 @@ Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Age
 - **Updates:** the in-app updater checks this repository's releases at start and about every 12 hours; it verifies the release SHA-256 and requires a newer version with a matching signing identity before offering installation.
 - **Verification status:** the APK is built and signed by GitHub Actions on this repository; see [Release verification](docs/RELEASE.md). Device-dependent benchmark and accessibility claims are tracked honestly in [docs/BENCHMARKS.md](docs/BENCHMARKS.md); no emulator or physical-device result is presented as a device result.
 
-## What is new in Cardinal 2.1.0
+## What is new in Cardinal 2.2.0
+
+- **Fabric privacy and endpoint hardening:** `loopback_openai.enabled` is enforced on `/v1/models`, `/v1/chat/completions` and `openai_chat()`; sensitive-input scanning covers the complete request payload and fails closed to `local_only` when oversized; `needs_tools` requires the `tools` capability in Python and Rust; endpoint policy is lane-aware (cloud requires HTTPS, loopback only for on-device transport, no credentials over HTTP, private LAN HTTP allowed only on private addresses).
+- **Graph and `.cardinal-thread` integrity:** `verify_chain()` validates SQL metadata against the signed envelope; audit and projection rebuild use verified values; `validate_thread()` binds node/edge projections to replayed events and matches Rust validation (canonical outer CBOR, required non-negative timestamps, forged labels/edges rejected); TTL visibility is consistent in `get_node`, `edges` and `neighbors`; `forget(cascade=False)` no longer deletes incident edges.
+- **Imported GGUF and fast chat start:** imported GGUF models appear in the Fabric registry and `on-device/<id>` overrides; empty, system-only, assistant-only and tool-only local histories render a valid assistant turn instead of a user-query error; context planning is deferred and offloaded so starting a chat is not blocked by a synchronous native scan.
+- **MCP/UTCP & Extensions:** the Extensions page lists workspace MCP declarations, custom tools, OpenAPI files and validated UTCP declarations with consent state, configuration errors and runtime status instead of an empty placeholder; capabilities remain opt-in and fail closed.
+- **Real evidence labels:** the benchmark harness and docs use `host-cpu (not an Android device)` and `not_measured (requires physical Android device)`; no host result is presented as phone performance.
+
+### Cardinal 2.1.0 improvements
 
 - **Dependable conversations on small context:** when a request cannot fit the model's context window — including tool schemas, attachments and images — Cardinal pauses tools, omits images and shortens the latest message with a clear recovery note instead of ending the turn with a context-budget error. The full transcript remains saved, and no `model context byte budget exhausted` failure is shown to the user.
 - **English fallback and localization:** English is the default UI language and the fallback for missing Japanese, Korean or Traditional Chinese translations; non-Chinese interfaces never show raw Chinese from an unknown error. Engine and Android bridge errors, and imported GGUF metadata (publisher, license and notes), are localized.
@@ -52,7 +60,7 @@ Tap **Download APK** above (or open [Releases](https://github.com/SirCollins-Age
 - **Pragmatic graph engineering:** SQLite is the event log and truth; typed nodes/edges are materialized projections; graph memory is queryable, forgettable and exportable; no heavy graph database, no hidden memory. See [docs/GRAPH.md](docs/GRAPH.md).
 - **Rust shared core** (`cardinal-core-rust/`): dependency-free Rust implementation of canonical CBOR, trust-envelope/audit hashing, graph validation and routing policy, with cross-language test vectors matching Python. CI cross-compiles it for both `arm64-v8a` and `x86_64` and links it into `libcardinal_core.so`; the Android runtime loads that library at engine start (`com.origin.cardinal.core.CardinalCore`) and calls it for `.cardinal-thread` verification and canonical-CBOR checks, with Python fallback only on host tests.
 - **Any GGUF, no memory dead-end:** imported or downloaded GGUF models are validated and inspected through llama.cpp metadata/chat-template APIs instead of a fixed family allowlist. Starting a chat never fails with a preflight "not enough memory" error: automatic context planning returns an advisory plan, the native bridge tries the allocation, and GPU/context failures retry on CPU or smaller contexts down to 512 tokens. Designed for Android 8+ phones from the 3.5–4 GB RAM class upward.
-- **Evidence harness:** reproducible benchmark protocol and machine-readable report (`for Android/cardinal_bench.py`) with explicit `simulated` vs `on-device` evidence labels and null results where no device was available.
+- **Evidence harness:** reproducible benchmark protocol and machine-readable report (`for Android/cardinal_bench.py`) with explicit `host-cpu (not an Android device)` labels for what runs here and `not_measured (requires physical Android device)` nulls where no device was available.
 - **Release engineering:** signed APK build, signature verification, SHA-256 publication, and a stable `Cardinal-android.apk` release asset consumed by the in-app updater and the README button.
 
 ## Feature highlights

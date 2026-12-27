@@ -588,10 +588,17 @@ class MobileManagement:
         if path == "/mobile/extensions":
             controller = await self._session_controller(query.get("session_id", [None])[0])
             consents = getattr(controller, "extension_consents", None)
-            return 200, consents.snapshot() if consents else {
-                "extensions": [],
-                "restart_required": False,
-            }
+            if consents:
+                return 200, consents.snapshot()
+            from mobile_extensions import workspace_extensions_inventory
+
+            runtime = getattr(controller, "runtime", None) or self.runtime
+            root = getattr(
+                getattr(runtime, "service", None), "_execution_workspace", None
+            ) or self.workspace
+            return 200, workspace_extensions_inventory(
+                root, unavailable_reason="extension consent store is not available"
+            )
         if path == "/mobile/schedules":
             return 200, self.schedules.snapshot()
         if path == "/mobile/connections":
@@ -876,7 +883,7 @@ class MobileManagement:
 
             return 200, {
                 "candidates": [dict(item) for item in fabric.CANDIDATE_MODELS],
-                "note": "metadata only: candidates are not bundled and are not selectable in 1.0",
+                "note": "metadata only: candidates are not bundled and are not router-selectable",
             }
         if path.startswith("/mobile/fabric/graph"):
             _, graph = self._fabric()
@@ -1717,6 +1724,8 @@ class MobileManagement:
 
         store, _ = self._fabric()
         config = store.load()
+        if not config["loopback_openai"]["enabled"]:
+            raise PermissionError("loopback_disabled")
         registry = fabric.build_registry(manager=self.models, config=config)
         created = int(time.time())
         data = [{
@@ -1940,6 +1949,8 @@ class MobileManagement:
             return 404, {"error": "requested management record does not exist"}
         except (ValueError, TypeError) as exc:
             return 400, {"error": " ".join(str(exc).split())[:1500]}
+        except PermissionError as exc:
+            return 403, {"error": " ".join(str(exc).split())[:1500]}
         except httpx.HTTPError as exc:
             return 503, {"error": unavailable_reason(exc)}
         except Exception as exc:

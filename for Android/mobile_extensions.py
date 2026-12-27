@@ -28,7 +28,9 @@ from agent_workspace.tools.custom import load_custom_tool_definitions
 from agent_workspace.tools.mcp_host import load_mcp_servers
 from agent_workspace.tools.openapi import OpenApiHttpTool
 
-_KINDS = frozenset({"mcp", "custom_tool"}) | WORKSPACE_FILE_KINDS
+import mobile_utcp
+
+_KINDS = frozenset({"mcp", "custom_tool", "utcp"}) | WORKSPACE_FILE_KINDS
 _MAX_ITEMS = 256
 _MAX_STRING = 4096
 _SECRET_ARG = re.compile(r"(?i)(token|secret|password|passwd|api[-_]?key|credential|auth)")
@@ -130,6 +132,85 @@ def _public_command(command: tuple[str, ...] | list[str]) -> list[str]:
     return result
 
 
+def _utcp_summary(discovery: mobile_utcp.UtcpDiscovery) -> dict[str, Any]:
+    manifests: list[dict[str, Any]] = []
+    tool_names: list[str] = []
+    for manifest in discovery.manifests:
+        tools = [
+            {
+                "name": tool.tool_name,
+                "declared_name": tool.name,
+                "method": tool.method,
+                "capability": "network_write" if tool.method == "POST" else "network_read",
+            }
+            for tool in manifest.tools
+        ]
+        tool_names.extend(item["name"] for item in tools)
+        manifests.append(
+            {
+                "identifier": manifest.identifier,
+                "config_source": manifest.config_source,
+                "sha256": manifest.sha256,
+                "valid": manifest.error is None,
+                "error": manifest.error,
+                "tool_count": len(tools),
+                "tools": tools,
+            }
+        )
+    return {
+        "manifests": manifests,
+        "manifest_count": len(manifests),
+        "valid_manifests": sum(1 for manifest in discovery.manifests if manifest.error is None),
+        "invalid_manifests": sum(1 for manifest in discovery.manifests if manifest.error is not None),
+        "tool_count": len(tool_names),
+        "tool_names": tool_names,
+        "transports": ["https"],
+        "methods": ["GET", "POST"],
+        "content_types": ["application/json"],
+    }
+
+
+def _inventory_payload(
+    declarations: list[dict[str, Any]],
+    *,
+    discovery: mobile_utcp.UtcpDiscovery,
+    configuration_errors: list[str],
+    available: bool,
+    read_only: bool,
+) -> dict[str, Any]:
+    utcp = _utcp_summary(discovery)
+    counts = {
+        "total": len(declarations),
+        "pending": sum(1 for item in declarations if item.get("status") == "pending"),
+        "approved": sum(1 for item in declarations if item.get("status") == "approved"),
+        "denied": sum(1 for item in declarations if item.get("status") == "denied"),
+        "revoked": sum(1 for item in declarations if item.get("status") == "revoked"),
+        "available": sum(
+            1 for item in declarations if item.get("status") in {"available", "approved"}
+        ),
+        "active": sum(1 for item in declarations if item.get("active") is True),
+        "errors": sum(1 for item in declarations if item.get("error")),
+    }
+    inventory = {
+        "available": available,
+        "read_only": read_only,
+        "total": len(declarations),
+        "counts": counts,
+        "declarations": declarations,
+        "utcp": utcp,
+        "configuration_errors": list(configuration_errors),
+    }
+    return {
+        "extensions": declarations,
+        "declarations": declarations,
+        "restart_required": any(item.get("restart_required") for item in declarations),
+        "configuration_errors": list(configuration_errors),
+        "capabilities": sorted(_KINDS),
+        "utcp": utcp,
+        "inventory": inventory,
+    }
+
+
 class _ConsentGuardTool:
     def __init__(
         self, tool: Any, store: MobileExtensionConsentStore, request_id: str, digest: str
@@ -182,6 +263,8 @@ class MobileExtensionConsentStore:
         self._configuration_errors: list[str] = []
         self._runtime_errors: dict[str, str] = {}
         self._startup_approved: set[str] = set()
+        self._utcp_discovery = mobile_utcp.UtcpDiscovery()
+        self._utcp_manifest_errors: dict[str, str] = {}
         self._lock = threading.RLock()
         self._load()
 
@@ -209,6 +292,10 @@ class MobileExtensionConsentStore:
                     isinstance(item.get(key), str) and len(item[key]) <= _MAX_STRING
                     for key in ("request_id", "identifier", "cwd", "config_source")
                 )
+                or not isinstance(item.get("command"), list)
+                or len(item["command"]) > 256
+                or any(not isinstance(arg, str) or len(arg) > _MAX_STRING for arg in item["command"])
+                or ("yolo" in item and type(item["yolo"]) is not bool)
                 for item in records
             ):
                 raise ValueError("invalid consent records")
@@ -260,6 +347,15 @@ class MobileExtensionConsentStore:
                     if server.id == record.get("identifier"):
                         return canonical_extension_digest(
                             build_mcp_extension_request(server, self.workspace), self.workspace
+                        )
+            elif str(record.get("kind")) == "utcp":
+                for manifest in mobile_utcp.discover_utcp(self.workspace).manifests:
+                    if manifest.identifier == record.get("identifier"):
+                        if manifest.error is not None:
+                            return None
+                        return canonical_extension_digest(
+                            mobile_utcp.utcp_extension_request(manifest, self.workspace),
+                            self.workspace,
                         )
             else:
                 for definition in load_custom_tool_definitions(self.workspace):
@@ -319,9 +415,19 @@ class MobileExtensionConsentStore:
         )
         if current is None or current.get("digest") != expected_digest:
             raise ValueError("extension consent is stale; review the current configuration")
-        if self._current_digest(current) != expected_digest:
-            raise ValueError("extension configuration changed; review it again")
+        if allowed:
+            if self._current_digest(current) != expected_digest:
+                manifest_error = (
+                    self._utcp_manifest_errors.get(str(current.get("identifier")))
+                    if current.get("kind") == "utcp"
+                    else None
+                )
+                if manifest_error:
+                    raise ValueError(f"UTCP manifest is invalid and cannot be approved: {manifest_error}")
+                raise ValueError("extension configuration changed; review it again")
         current["status"] = "approved" if allowed else "denied"
+        if not allowed:
+            self._runtime_errors.pop(str(current.get("identifier")), None)
         self._write()
         if not allowed:
             self.disable_tools(self._registry)
@@ -363,6 +469,7 @@ class MobileExtensionConsentStore:
             getattr(getattr(runtime, "service", None), "runner", None), "_tools", None
         )
         self._registry = registry
+        self._active.clear()
         tools = getattr(registry, "_tools", {})
         for record in self._records:
             if record.get("status") != "approved":
@@ -381,14 +488,21 @@ class MobileExtensionConsentStore:
                         and getattr(tool, "_server_id", None) == record["identifier"]
                     )
                     or (record["kind"] == "openapi" and isinstance(tool, OpenApiHttpTool))
+                    or (
+                        record["kind"] == "utcp"
+                        and getattr(tool, "_utcp_manifest_identifier", None)
+                        == record["identifier"]
+                    )
                 )
                 if matches:
-                    tools[name] = _ConsentGuardTool(
-                        tool, self, record["request_id"], record["digest"]
-                    )
+                    if not isinstance(tool, _ConsentGuardTool):
+                        tools[name] = _ConsentGuardTool(
+                            tool, self, record["request_id"], record["digest"]
+                        )
                     self._active.add(record["request_id"])
 
     def disable_tools(self, registry: Any) -> None:
+        self._startup_approved.clear()
         if registry is None:
             return
         tools = getattr(registry, "_tools", {})
@@ -409,67 +523,123 @@ class MobileExtensionConsentStore:
                 or current.get("digest") != tool._digest
             ):
                 tools.pop(name, None)
+                self._active.discard(tool._request_id)
+                if current is not None:
+                    self._runtime_errors.pop(str(current.get("identifier")), None)
 
     def refresh(self) -> None:
         """Discover new declarations and invalidate approvals whose configuration changed."""
-        self._configuration_errors = []
-        requests = []
-        try:
-            requests.extend(workspace_file_requests(self.workspace))
-        except OSError:
-            self._configuration_errors.append("Files of .agent could not be read")
-        try:
-            requests.extend(
-                build_mcp_extension_request(server, self.workspace)
-                for server in load_mcp_servers(self.workspace)
-            )
-        except Exception:
-            self._configuration_errors.append(
-                "MCP declarations could not be loaded; check .agent/mcp.toml"
-            )
-        try:
-            requests.extend(
-                build_custom_tool_extension_request(definition, self.workspace)
-                for definition in load_custom_tool_definitions(self.workspace)
-            )
-        except Exception:
-            self._configuration_errors.append(
-                "Custom tools could not be loaded; check configuration and executable paths"
-            )
-            for path in sorted((self.workspace / ".agent" / "tools").glob("*.toml"))[:_MAX_ITEMS]:
-                try:
-                    raw = _canonical_config(path)
-                    if not isinstance(raw, dict):
-                        continue
-                    command = raw.get("command")
-                    name = raw.get("name")
-                    if (
-                        not isinstance(name, str)
-                        or not isinstance(command, list)
-                        or not command
-                        or len(command) > 256
-                        or not all(isinstance(item, str) and item for item in command)
-                    ):
-                        continue
-                    requests.append(
-                        WorkspaceExtensionRequest(
-                            kind="custom_tool",
-                            identifier=name,
-                            command=tuple(command),
-                            cwd=str(self.workspace),
-                            config_source=str(path),
-                            config_digest="",
-                            executable_sha256=str(raw.get("executable_sha256", "")),
+        with self._lock:
+            self._configuration_errors = []
+            self._utcp_manifest_errors = {}
+            requests: list[WorkspaceExtensionRequest] = []
+            try:
+                requests.extend(workspace_file_requests(self.workspace))
+            except OSError:
+                self._configuration_errors.append("Files of .agent could not be read")
+            try:
+                requests.extend(
+                    build_mcp_extension_request(server, self.workspace)
+                    for server in load_mcp_servers(self.workspace)
+                )
+            except Exception:
+                self._configuration_errors.append(
+                    "MCP declarations could not be loaded; check .agent/mcp.toml"
+                )
+            try:
+                requests.extend(
+                    build_custom_tool_extension_request(definition, self.workspace)
+                    for definition in load_custom_tool_definitions(self.workspace)
+                )
+            except Exception:
+                self._configuration_errors.append(
+                    "Custom tools could not be loaded; check configuration and executable paths"
+                )
+                for path in sorted((self.workspace / ".agent" / "tools").glob("*.toml"))[:_MAX_ITEMS]:
+                    try:
+                        raw = _canonical_config(path)
+                        if not isinstance(raw, dict):
+                            continue
+                        command = raw.get("command")
+                        name = raw.get("name")
+                        if (
+                            not isinstance(name, str)
+                            or not isinstance(command, list)
+                            or not command
+                            or len(command) > 256
+                            or not all(isinstance(item, str) and item for item in command)
+                        ):
+                            continue
+                        requests.append(
+                            WorkspaceExtensionRequest(
+                                kind="custom_tool",
+                                identifier=name,
+                                command=tuple(command),
+                                cwd=str(self.workspace),
+                                config_source=str(path),
+                                config_digest="",
+                                executable_sha256=str(raw.get("executable_sha256", "")),
+                            )
                         )
+                        self._runtime_errors[name] = (
+                            "The custom tool executable or configuration is unavailable in this runtime"
+                        )
+                    except (OSError, ValueError):
+                        continue
+            try:
+                discovery = mobile_utcp.discover_utcp(self.workspace)
+            except Exception:
+                discovery = mobile_utcp.UtcpDiscovery(
+                    errors=("UTCP declarations could not be discovered",)
+                )
+            self._utcp_discovery = discovery
+            for message in discovery.errors:
+                if message not in self._configuration_errors:
+                    self._configuration_errors.append(message)
+            for manifest in discovery.manifests:
+                if manifest.error is not None:
+                    self._utcp_manifest_errors[manifest.identifier] = manifest.error
+                    message = f"UTCP manifest {manifest.identifier}: {manifest.error}"
+                    if message not in self._configuration_errors:
+                        self._configuration_errors.append(message)
+                try:
+                    requests.append(
+                        mobile_utcp.utcp_extension_request(manifest, self.workspace)
                     )
-                    self._runtime_errors[name] = (
-                        "The custom tool executable or configuration is unavailable in this runtime"
+                except Exception:
+                    self._configuration_errors.append(
+                        f"UTCP manifest {manifest.identifier} could not be requested for consent"
                     )
-                except (OSError, ValueError):
+            for request in requests:
+                self.authorize(request)
+            # A previously approved UTCP manifest that disappeared (or is now invalid) must
+            # not stay approved/active: fail closed to pending until reviewed again.
+            valid_utcp = {
+                manifest.identifier
+                for manifest in discovery.manifests
+                if manifest.error is None
+            }
+            changed = False
+            for record in self._records:
+                if record.get("kind") != "utcp":
                     continue
-        for request in requests:
-            self.authorize(request)
-
+                identifier = str(record.get("identifier"))
+                if identifier in valid_utcp:
+                    continue
+                if record.get("status") in {"approved", "pending"}:
+                    if identifier not in self._utcp_manifest_errors:
+                        self._utcp_manifest_errors[identifier] = (
+                            "UTCP manifest is missing or was not discovered"
+                        )
+                    self._active.discard(str(record.get("request_id")))
+                    self._startup_approved.discard(identifier)
+                    if record.get("status") == "approved":
+                        record["status"] = "pending"
+                        changed = True
+                        self._runtime_errors.pop(identifier, None)
+            if changed:
+                self._write()
+                self.disable_tools(self._registry)
     def snapshot(self) -> dict[str, Any]:
         self.refresh()
         result = []
@@ -489,27 +659,64 @@ class MobileExtensionConsentStore:
             }
             item["yolo"] = record.get("yolo") is True
             was_active = record.get("request_id") in self._active
-            item["active"] = was_active and record.get("status") == "approved"
-            item["restart_required"] = (record.get("status") == "approved" and not was_active) or (
-                was_active and not item["active"]
+            manifest_error = (
+                self._utcp_manifest_errors.get(str(record.get("identifier")))
+                if record.get("kind") == "utcp"
+                and record.get("status") in {"pending", "approved"}
+                else None
             )
-            item["reason"] = (
-                "Restart the engine to activate this extension"
-                if record.get("status") == "approved" and not was_active
-                else (
-                    "Explicit approval is required" if record.get("status") == "pending" else None
+            runtime_error = self._runtime_errors.get(str(record.get("identifier")))
+            if record.get("status") != "approved":
+                runtime_error = None
+            item["error"] = manifest_error or runtime_error
+            item["configuration_error"] = manifest_error
+            item["runtime_error"] = runtime_error
+            if record.get("kind") == "utcp":
+                manifest = next(
+                    (
+                        candidate
+                        for candidate in self._utcp_discovery.manifests
+                        if candidate.identifier == record.get("identifier")
+                    ),
+                    None,
                 )
+                tools = manifest.tools if manifest is not None else ()
+                item["tools"] = [tool.tool_name for tool in tools]
+                item["tool_count"] = len(tools)
+                item["capabilities"] = sorted(
+                    {
+                        "network_write" if tool.method == "POST" else "network_read"
+                        for tool in tools
+                    }
+                )
+            item["active"] = (
+                was_active
+                and record.get("status") == "approved"
+                and manifest_error is None
             )
-            item["reason"] = (
-                self._runtime_errors.get(str(record.get("identifier"))) or item["reason"]
-            )
+            restart_required = (
+                record.get("status") == "approved" and not was_active
+            ) or (was_active and not item["active"])
+            if manifest_error is not None:
+                restart_required = False
+            item["restart_required"] = restart_required
+            if record.get("status") == "approved" and not was_active:
+                default_reason = "Restart the engine to activate this extension"
+            elif record.get("status") == "pending":
+                default_reason = "Explicit approval is required"
+            else:
+                default_reason = None
+            item["reason"] = manifest_error or runtime_error or default_reason
             result.append(item)
-        return {
-            "extensions": result,
-            "restart_required": any(item["restart_required"] for item in result),
-            "storage_error": self._storage_error,
-            "configuration_errors": self._configuration_errors,
-        }
+        payload = _inventory_payload(
+            result,
+            discovery=self._utcp_discovery,
+            configuration_errors=self._configuration_errors,
+            available=self._storage_error is None,
+            read_only=False,
+        )
+        payload["storage_error"] = self._storage_error
+        return payload
 
 
 async def build_mobile_runtime_async(
@@ -566,14 +773,33 @@ async def build_mobile_runtime_async(
 
     options.pop("extension_approval_callback", None)
     options.pop("allow_workspace_extensions", None)
+    base_extra_tools = tuple(options.pop("extra_tools", ()))
     options["yolo_rules"] = _YOLO_RULES
     core_runtime.load_mcp_servers = mcp_servers
     core_runtime.load_custom_tool_definitions = custom_tools
     for name in file_loaders:
         setattr(core_runtime, name, suppressing(name))
     extension_consents.refresh()
+    discovery = extension_consents._utcp_discovery
+    utcp_tools: list[Any] = []
+    utcp_identifiers: set[str] = set()
+    for manifest in discovery.manifests:
+        if manifest.error is not None:
+            continue
+        request = mobile_utcp.utcp_extension_request(manifest, extension_consents.workspace)
+        try:
+            approved = extension_consents.authorize_runtime(request)
+        except Exception:
+            approved = False
+        if approved:
+            for definition in manifest.tools:
+                utcp_tools.append(mobile_utcp.UtcpHttpTool(definition))
+            if manifest.tools:
+                utcp_identifiers.add(manifest.identifier)
+            extension_consents._runtime_errors.pop(manifest.identifier, None)
     try:
         try:
+            options["extra_tools"] = base_extra_tools + tuple(utcp_tools)
             runtime = await core_runtime.build_runtime_async(
                 workspace,
                 database,
@@ -595,10 +821,14 @@ async def build_mobile_runtime_async(
                 raise
             for identifier in extension_consents._startup_approved:
                 extension_consents._runtime_errors[identifier] = (
-                    "Extension startup failed; verify its executable and MCP handshake, "
+                    "UTCP tools could not be registered at startup; verify the manifest and "
+                    "restart"
+                    if identifier in utcp_identifiers
+                    else "Extension startup failed; verify its executable and MCP handshake, "
                     "then restart"
                 )
             extension_consents._startup_approved.clear()
+            options["extra_tools"] = base_extra_tools
             return await core_runtime.build_runtime_async(
                 workspace,
                 database,
@@ -614,8 +844,123 @@ async def build_mobile_runtime_async(
             setattr(core_runtime, name, loader)
 
 
+def workspace_extensions_inventory(
+    workspace: str | os.PathLike[str],
+    *,
+    unavailable_reason: str | None = None,
+) -> dict[str, Any]:
+    """Read-only declaration inventory when a consent store is not attached."""
+    errors: list[str] = []
+    declarations: list[dict[str, Any]] = []
+    try:
+        root = Path(workspace).expanduser().resolve(strict=True)
+    except (OSError, ValueError):
+        payload = _inventory_payload(
+            [],
+            discovery=mobile_utcp.UtcpDiscovery(),
+            configuration_errors=["Workspace could not be resolved for extension inventory"],
+            available=False,
+            read_only=True,
+        )
+        payload.update(
+            {
+                "storage_error": unavailable_reason,
+                "configuration_errors": ["Workspace could not be resolved for extension inventory"],
+                "available": False,
+                "read_only": True,
+            }
+        )
+        return payload
+
+    def append_request(request: WorkspaceExtensionRequest, error: str | None = None) -> None:
+        try:
+            digest = canonical_extension_digest(request, root)
+        except (OSError, ValueError):
+            digest = request.config_digest
+        declarations.append(
+            {
+                "request_id": None,
+                "kind": request.kind,
+                "identifier": request.identifier,
+                "digest": digest,
+                "status": "available" if error is None else "invalid",
+                "command": _public_command(request.command),
+                "cwd": _safe(str(Path(request.cwd).resolve()), 1024),
+                "config_source": _safe(request.config_source, 1024),
+                "yolo": request.yolo is True,
+                "active": False,
+                "restart_required": False,
+                "reason": error,
+                "error": error,
+                "configuration_error": error,
+                "runtime_error": None,
+            }
+        )
+
+    try:
+        for request in workspace_file_requests(root):
+            append_request(request)
+    except OSError:
+        errors.append("Files of .agent could not be read")
+    try:
+        for server in load_mcp_servers(root):
+            append_request(build_mcp_extension_request(server, root))
+    except Exception:
+        errors.append("MCP declarations could not be loaded; check .agent/mcp.toml")
+    try:
+        for definition in load_custom_tool_definitions(root):
+            append_request(build_custom_tool_extension_request(definition, root))
+    except Exception:
+        errors.append(
+            "Custom tools could not be loaded; check configuration and executable paths"
+        )
+    try:
+        discovery = mobile_utcp.discover_utcp(root)
+    except Exception:
+        discovery = mobile_utcp.UtcpDiscovery(
+            errors=("UTCP declarations could not be discovered",)
+        )
+    for message in discovery.errors:
+        if message not in errors:
+            errors.append(message)
+    for manifest in discovery.manifests:
+        request = mobile_utcp.utcp_extension_request(manifest, root)
+        error = (
+            f"UTCP manifest {manifest.identifier}: {manifest.error}"
+            if manifest.error is not None
+            else None
+        )
+        if error is not None and error not in errors:
+            errors.append(error)
+        append_request(request, error)
+        item = declarations[-1]
+        tools = manifest.tools if manifest.error is None else ()
+        item["tools"] = [tool.tool_name for tool in tools]
+        item["tool_count"] = len(tools)
+        item["capabilities"] = sorted(
+            {
+                "network_write" if tool.method == "POST" else "network_read"
+                for tool in tools
+            }
+        )
+    payload = _inventory_payload(
+        declarations,
+        discovery=discovery,
+        configuration_errors=errors,
+        available=unavailable_reason is None,
+        read_only=True,
+    )
+    payload["storage_error"] = unavailable_reason
+    payload["read_only"] = True
+    payload["available"] = unavailable_reason is None
+    payload["inventory"]["available"] = unavailable_reason is None
+    payload["inventory"]["read_only"] = True
+    return payload
+
+
 __all__ = [
     "MobileExtensionConsentStore",
     "build_mobile_runtime_async",
     "canonical_extension_digest",
+    "workspace_extensions_inventory",
 ]

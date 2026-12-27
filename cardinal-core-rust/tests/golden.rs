@@ -5,8 +5,8 @@ use cardinal_core::cbor::{self, Error, Value};
 use cardinal_core::envelope::{event_hash, verify_chain, ChainEvent, Envelope, Taint};
 use cardinal_core::graph::verify_thread;
 use cardinal_core::routing::{
-    route, Capability, Connectivity, Lane, ModelKind, ModelSpec, PrivacyMode, ProviderConfig,
-    RoleFamily, RouteRequest, RouteStatus, RouterConfig, Task,
+    check_provider_endpoint, route, Capability, Connectivity, Lane, ModelKind, ModelSpec,
+    PrivacyMode, ProviderConfig, RoleFamily, RouteRequest, RouteStatus, RouterConfig, Task,
 };
 use cardinal_core::{hex_decode, hex_encode, sha256};
 
@@ -589,4 +589,459 @@ fn routing_cloud_and_installed_on_device() {
     assert_eq!(phone.lane, Some(Lane::OnDevice));
     assert_eq!(phone.model.as_deref(), Some("qwen3.5-0.8b-q4-k-m"));
     assert!(phone.score.unwrap() > 100.0);
+}
+
+
+#[test]
+fn endpoint_policy_shared_golden_vectors() {
+    let table = include_str!("../../for Android/tests/vectors/endpoint_policy.tsv");
+    let mut checked = 0usize;
+    for line in table.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(fields.len(), 4, "malformed vector: {line}");
+        let lane = match fields[0] {
+            "lan" => Lane::Lan,
+            "cloud" => Lane::Cloud,
+            other => panic!("unexpected lane {other}"),
+        };
+        let accepted = fields[3] == "yes";
+        let result = check_provider_endpoint(lane, fields[1], fields[2] == "yes");
+        assert_eq!(
+            result.is_ok(),
+            accepted,
+            "lane={} endpoint={:?} key={} -> {:?}",
+            fields[0],
+            fields[1],
+            fields[2],
+            result
+        );
+        checked += 1;
+    }
+    assert!(checked > 40);
+}
+
+#[test]
+fn routing_needs_tools_requires_tools_capability() {
+    let models = sample_models();
+    let config = RouterConfig {
+        privacy_mode: PrivacyMode::AllowLan,
+        providers: vec![ProviderConfig::new(
+            "ollama-lan",
+            "ollama",
+            Lane::Lan,
+            "http://192.168.1.20:11434/v1",
+            &["qwen3:4b"],
+        )
+        .with_capabilities(&[])],
+        role_preferences: vec![],
+    };
+    let decision = route(
+        &RouteRequest {
+            prompt: "use a tool".to_string(),
+            needs_tools: true,
+            ..RouteRequest::default()
+        },
+        &config,
+        &models,
+    );
+    assert_ne!(decision.lane, Some(Lane::Lan));
+    assert!(decision.constraints.requires.contains(&Capability::Tools));
+    assert!(decision.reasons.iter().any(|item| item.code == "tools_requested"));
+    assert!(decision
+        .rejected
+        .iter()
+        .any(|item| item.reason == "missing_capabilities:tools"));
+}
+
+#[test]
+fn routing_long_sensitive_prompt_fails_closed_to_local() {
+    let models = sample_models();
+    let config = lan_config();
+    let mut prompt = "filler text before the secret ".repeat(800);
+    prompt.push_str(" my password is hunter2 ");
+    prompt.push_str(&"filler text after the secret ".repeat(1600));
+    assert!(prompt.len() > 32768);
+    let decision = route(
+        &RouteRequest { prompt, ..RouteRequest::default() },
+        &config,
+        &models,
+    );
+    assert_eq!(decision.constraints.privacy_mode, PrivacyMode::LocalOnly);
+    assert_eq!(decision.lane, Some(Lane::OnDevice));
+    assert!(decision.reasons.iter().any(|item| item.code == "sensitive_input"));
+}
+
+fn graph_node_payload(
+    id: &str,
+    kind: &str,
+    label: &str,
+    taint: &str,
+    created_at: u64,
+    expires_at: Option<u64>,
+) -> Value {
+    map(vec![
+        (Value::Unsigned(1), Value::text(id)),
+        (Value::Unsigned(2), Value::text(kind)),
+        (Value::Unsigned(3), Value::text(label)),
+        (Value::Unsigned(4), Value::text("default")),
+        (Value::Unsigned(5), Value::text(taint)),
+        (Value::Unsigned(6), Value::Float(0.9)),
+        (Value::Unsigned(7), map(vec![])),
+        (Value::Unsigned(8), Value::Unsigned(created_at)),
+        (
+            Value::Unsigned(9),
+            expires_at.map(Value::Unsigned).unwrap_or(Value::Null),
+        ),
+        (Value::Unsigned(10), map(vec![])),
+    ])
+}
+
+fn graph_edge_payload(
+    id: &str,
+    src: &str,
+    dst: &str,
+    kind: &str,
+    taint: &str,
+    created_at: u64,
+    expires_at: Option<u64>,
+) -> Value {
+    map(vec![
+        (Value::Unsigned(1), Value::text(id)),
+        (Value::Unsigned(2), Value::text(src)),
+        (Value::Unsigned(3), Value::text(dst)),
+        (Value::Unsigned(4), Value::text(kind)),
+        (Value::Unsigned(5), Value::Float(0.5)),
+        (Value::Unsigned(6), Value::text(taint)),
+        (Value::Unsigned(7), Value::Unsigned(created_at)),
+        (
+            Value::Unsigned(8),
+            expires_at.map(Value::Unsigned).unwrap_or(Value::Null),
+        ),
+        (Value::Unsigned(9), map(vec![])),
+    ])
+}
+
+fn graph_projection_node(
+    id: &str,
+    kind: &str,
+    label: &str,
+    taint: &str,
+    created_at: u64,
+    expires_at: Option<u64>,
+) -> Value {
+    let empty = cbor::dumps(&map(vec![])).unwrap();
+    Value::Array(vec![
+        Value::text(id),
+        Value::text(kind),
+        Value::text(label),
+        Value::text("default"),
+        Value::text(taint),
+        Value::Float(0.9),
+        Value::Bytes(empty.clone()),
+        Value::Unsigned(created_at),
+        expires_at.map(Value::Unsigned).unwrap_or(Value::Null),
+        Value::Bytes(empty),
+    ])
+}
+
+fn graph_projection_edge(
+    id: &str,
+    src: &str,
+    dst: &str,
+    kind: &str,
+    taint: &str,
+    created_at: u64,
+    expires_at: Option<u64>,
+) -> Value {
+    let empty = cbor::dumps(&map(vec![])).unwrap();
+    Value::Array(vec![
+        Value::text(id),
+        Value::text(src),
+        Value::text(dst),
+        Value::text(kind),
+        Value::Float(0.5),
+        Value::text(taint),
+        Value::Unsigned(created_at),
+        expires_at.map(Value::Unsigned).unwrap_or(Value::Null),
+        Value::Bytes(empty),
+    ])
+}
+
+fn chain_graph_events(entries: Vec<(&str, Value)>) -> Vec<ChainEvent> {
+    let mut previous: Vec<u8> = Vec::new();
+    let mut events = Vec::new();
+    for (index, (kind, payload)) in entries.into_iter().enumerate() {
+        let seq = index as u64 + 1;
+        let envelope = Envelope::new(
+            kind,
+            payload,
+            seq,
+            &previous,
+            vec![0x42; 16],
+            1000 + seq,
+            "default",
+            Taint::Trusted,
+            map(vec![]),
+        )
+        .unwrap();
+        let event = ChainEvent::from_envelope(&envelope, &previous).unwrap();
+        previous = event.hash.to_vec();
+        events.push(event);
+    }
+    events
+}
+
+fn graph_thread_bundle(
+    events: &[ChainEvent],
+    nodes: Vec<Value>,
+    edges: Vec<Value>,
+    secret_included: bool,
+) -> Vec<u8> {
+    let head = events.last().map(|event| event.hash.to_vec()).unwrap_or_default();
+    let event_values = events
+        .iter()
+        .map(|event| {
+            Value::Array(vec![
+                Value::Unsigned(event.seq),
+                Value::Bytes(event.prev_hash.clone()),
+                Value::Bytes(event.hash.to_vec()),
+                Value::Bytes(event.cbor.clone()),
+            ])
+        })
+        .collect();
+    let bundle = map(vec![
+        (Value::Unsigned(1), Value::text("cardinal-thread/1")),
+        (Value::Unsigned(2), Value::Unsigned(1_766_000_000_000)),
+        (Value::Unsigned(3), Value::Bytes(head)),
+        (Value::Unsigned(4), Value::Unsigned(events.len() as u64)),
+        (Value::Unsigned(5), Value::Array(event_values)),
+        (Value::Unsigned(6), Value::Array(nodes)),
+        (Value::Unsigned(7), Value::Array(edges)),
+        (Value::Unsigned(8), Value::Array(vec![])),
+        (Value::Unsigned(9), Value::Bool(secret_included)),
+        (Value::Unsigned(10), Value::Unsigned(0)),
+    ]);
+    cbor::dumps(&bundle).unwrap()
+}
+
+#[test]
+fn thread_bundle_replays_graph_projection_and_rejects_forgery() {
+    let valid_events = chain_graph_events(vec![
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_one", "note", "One", "user", 100, None),
+        ),
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_two", "evidence", "Temp", "untrusted", 100, Some(250)),
+        ),
+        (
+            "graph.edge.upsert",
+            graph_edge_payload("e_cross", "n_one", "n_two", "mentions", "untrusted", 100, None),
+        ),
+        (
+            "graph.edge.upsert",
+            graph_edge_payload("e_self", "n_one", "n_one", "supports", "user", 100, None),
+        ),
+        (
+            "graph.node.forget",
+            map(vec![
+                (Value::Unsigned(1), Value::text("n_two")),
+                (Value::Unsigned(2), Value::Bool(true)),
+            ]),
+        ),
+    ]);
+    let valid = graph_thread_bundle(
+        &valid_events,
+        vec![graph_projection_node("n_one", "note", "One", "user", 100, None)],
+        vec![graph_projection_edge(
+            "e_self", "n_one", "n_one", "supports", "user", 100, None,
+        )],
+        false,
+    );
+    let summary = verify_thread(&valid).unwrap();
+    assert_eq!(summary.events, 5);
+    assert_eq!(summary.nodes, 1);
+    assert_eq!(summary.edges, 1);
+
+    let forged_label = graph_thread_bundle(
+        &valid_events,
+        vec![graph_projection_node(
+            "n_one", "note", "FORGED", "user", 100, None,
+        )],
+        vec![graph_projection_edge(
+            "e_self", "n_one", "n_one", "supports", "user", 100, None,
+        )],
+        false,
+    );
+    assert!(verify_thread(&forged_label)
+        .unwrap_err()
+        .to_string()
+        .contains("projections"));
+
+    let stale_projection = graph_thread_bundle(
+        &valid_events,
+        vec![
+            graph_projection_node("n_one", "note", "One", "user", 100, None),
+            graph_projection_node("n_two", "evidence", "Temp", "untrusted", 100, Some(250)),
+        ],
+        vec![
+            graph_projection_edge("e_cross", "n_one", "n_two", "mentions", "untrusted", 100, None),
+            graph_projection_edge("e_self", "n_one", "n_one", "supports", "user", 100, None),
+        ],
+        false,
+    );
+    assert!(verify_thread(&stale_projection).is_err());
+
+    let missing_edge = graph_thread_bundle(
+        &valid_events,
+        vec![graph_projection_node("n_one", "note", "One", "user", 100, None)],
+        vec![],
+        false,
+    );
+    assert!(verify_thread(&missing_edge)
+        .unwrap_err()
+        .to_string()
+        .contains("projections"));
+}
+
+#[test]
+fn thread_bundle_handles_non_cascade_forget_prune_and_redaction() {
+    let isolated_forget = chain_graph_events(vec![
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_one", "note", "One", "user", 100, None),
+        ),
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_two", "note", "Two", "user", 100, None),
+        ),
+        (
+            "graph.edge.upsert",
+            graph_edge_payload("e_self", "n_one", "n_one", "supports", "user", 100, None),
+        ),
+        (
+            "graph.node.forget",
+            map(vec![
+                (Value::Unsigned(1), Value::text("n_two")),
+                (Value::Unsigned(2), Value::Bool(false)),
+            ]),
+        ),
+    ]);
+    let raw = graph_thread_bundle(
+        &isolated_forget,
+        vec![graph_projection_node("n_one", "note", "One", "user", 100, None)],
+        vec![graph_projection_edge(
+            "e_self", "n_one", "n_one", "supports", "user", 100, None,
+        )],
+        false,
+    );
+    let summary = verify_thread(&raw).unwrap();
+    assert_eq!(summary.nodes, 1);
+    assert_eq!(summary.edges, 1);
+
+    // A non-cascade forget leaves an incident edge in the log; redaction drops it
+    // because its endpoint is gone, and a dangling projected edge is rejected.
+    let dangling_forget = chain_graph_events(vec![
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_one", "note", "One", "user", 100, None),
+        ),
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_two", "note", "Two", "user", 100, None),
+        ),
+        (
+            "graph.edge.upsert",
+            graph_edge_payload("e_cross", "n_one", "n_two", "mentions", "user", 100, None),
+        ),
+        (
+            "graph.node.forget",
+            map(vec![
+                (Value::Unsigned(1), Value::text("n_two")),
+                (Value::Unsigned(2), Value::Bool(false)),
+            ]),
+        ),
+    ]);
+    let valid_redacted = graph_thread_bundle(
+        &dangling_forget,
+        vec![graph_projection_node("n_one", "note", "One", "user", 100, None)],
+        vec![],
+        false,
+    );
+    assert!(verify_thread(&valid_redacted).is_ok());
+    let forged_dangling = graph_thread_bundle(
+        &dangling_forget,
+        vec![graph_projection_node("n_one", "note", "One", "user", 100, None)],
+        vec![graph_projection_edge(
+            "e_cross", "n_one", "n_two", "mentions", "user", 100, None,
+        )],
+        false,
+    );
+    assert!(verify_thread(&forged_dangling).is_err());
+
+    let pruned = chain_graph_events(vec![
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_one", "note", "One", "user", 100, None),
+        ),
+        (
+            "graph.node.upsert",
+            graph_node_payload("n_two", "evidence", "Temp", "untrusted", 100, Some(150)),
+        ),
+        (
+            "graph.edge.upsert",
+            graph_edge_payload("e_cross", "n_one", "n_two", "mentions", "untrusted", 100, None),
+        ),
+        (
+            "graph.edge.upsert",
+            graph_edge_payload("e_self", "n_one", "n_one", "supports", "user", 100, None),
+        ),
+        (
+            "graph.prune",
+            map(vec![(Value::Unsigned(1), Value::Unsigned(150))]),
+        ),
+    ]);
+    let valid_pruned = graph_thread_bundle(
+        &pruned,
+        vec![graph_projection_node("n_one", "note", "One", "user", 100, None)],
+        vec![graph_projection_edge(
+            "e_self", "n_one", "n_one", "supports", "user", 100, None,
+        )],
+        false,
+    );
+    assert_eq!(verify_thread(&valid_pruned).unwrap().nodes, 1);
+    let stale_pruned = graph_thread_bundle(
+        &pruned,
+        vec![
+            graph_projection_node("n_one", "note", "One", "user", 100, None),
+            graph_projection_node("n_two", "evidence", "Temp", "untrusted", 100, Some(150)),
+        ],
+        vec![
+            graph_projection_edge("e_cross", "n_one", "n_two", "mentions", "untrusted", 100, None),
+            graph_projection_edge("e_self", "n_one", "n_one", "supports", "user", 100, None),
+        ],
+        false,
+    );
+    assert!(verify_thread(&stale_pruned).is_err());
+
+    let secret_events = chain_graph_events(vec![(
+        "graph.node.upsert",
+        graph_node_payload("n_secret", "note", "Secret", "secret", 100, None),
+    )]);
+    let secret_bundle = graph_thread_bundle(
+        &secret_events,
+        vec![graph_projection_node(
+            "n_secret", "note", "Secret", "secret", 100, None,
+        )],
+        vec![],
+        false,
+    );
+    assert!(verify_thread(&secret_bundle)
+        .unwrap_err()
+        .to_string()
+        .contains("secret-tainted"));
 }

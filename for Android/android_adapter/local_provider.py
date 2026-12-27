@@ -474,9 +474,11 @@ def _build_generic_prompt(
     enforce_size_limit: bool = True,
     renderer: Callable[[list[dict[str, str]]], str | None] | None = None,
 ) -> str:
-    """Render an arbitrary GGUF: its own llama.cpp template when available, else ChatML."""
-    if not any(message.role is Role.USER for message in request.messages):
-        raise _error("Local model requires a user query")
+    """Render an arbitrary GGUF: its own llama.cpp template when available, else ChatML.
+
+    Empty, system-only, assistant-only and tool-only histories are valid: the prompt
+    still ends with an assistant generation marker and all content stays escaped.
+    """
     messages = _generic_messages(request)
     prompt = None
     if renderer is not None:
@@ -505,8 +507,6 @@ def build_qwen_prompt(
     renderer: Callable[[list[dict[str, str]]], str | None] | None = None,
 ) -> str:
     """Render known Qwen/Gemma templates or a generic GGUF chat template."""
-    if not request.messages:
-        raise _error("Local Qwen requires at least one chat message")
     images = [image for message in request.messages for image in message.images]
     if images:
         if not _is_qwen35(request.model):
@@ -531,7 +531,7 @@ def build_qwen_prompt(
     if not _is_qwen3(request.model) and not _is_qwen35(request.model) and not _gemma(request.model):
         return _build_generic_prompt(request, enforce_size_limit=enforce_size_limit, renderer=renderer)
     parts: list[str] = []
-    first_system = request.messages[0].role is Role.SYSTEM
+    first_system = bool(request.messages) and request.messages[0].role is Role.SYSTEM
     if request.tools:
         system = _chat_content(request.messages[0].provider_content()) if first_system else ""
         parts.append("<|im_start|>system\n" + (system + "\n\n" if system else ""))
@@ -635,8 +635,6 @@ def _qwen35_tool_history(call: ToolCall) -> str:
 
 def _build_qwen35_prompt(request: ProviderRequest, *, enforce_size_limit: bool = True) -> str:
     """Official Qwen3.5 text/tool template with mtmd media insertions."""
-    if not any(message.role is Role.USER for message in request.messages):
-        raise _error("Local Qwen3.5 requires a user query")
     # The official 3.5 template allows one initial system message. The shared
     # runner can supply several trusted system instructions, so combine them.
     system = "\n\n".join(
@@ -671,7 +669,12 @@ def _build_qwen35_prompt(request: ProviderRequest, *, enforce_size_limit: bool =
     elif system:
         parts.append("<|im_start|>system\n" + system + "<|im_end|>\n")
     last_user = max(
-        index for index, message in enumerate(request.messages) if message.role is Role.USER
+        (
+            index
+            for index, message in enumerate(request.messages)
+            if message.role is Role.USER
+        ),
+        default=-1,
     )
     tool_group = False
     for index, message in enumerate(request.messages):
@@ -814,8 +817,6 @@ def _gemma_declaration(tool: Any) -> str:
 
 def _build_gemma4_prompt(request: ProviderRequest, *, enforce_size_limit: bool = True) -> str:
     """Gemma 4's text and tool template, without thinking."""
-    if not any(message.role is Role.USER for message in request.messages):
-        raise _error("Local Gemma requires a user query")
     system = "\n\n".join(
         _gemma_content(message.provider_content()).strip()
         for message in request.messages
@@ -834,7 +835,11 @@ def _build_gemma4_prompt(request: ProviderRequest, *, enforce_size_limit: bool =
         raw = message.provider_content().strip()
         content = _gemma_content(raw)
         if message.role is Role.TOOL:
-            # A result belongs to the model turn that called it.
+            # A result belongs to the model turn that called it. A tool-only
+            # history still opens that turn so generation can continue in it.
+            if not open_model_turn:
+                parts.append("<|turn>model\n")
+                open_model_turn = True
             name = names.get(message.tool_call_id or "", "unknown")
             parts.append(f"<|tool_response>response:{name}{{value:{_gemma_value(raw)}}}<tool_response|>")
             continue
@@ -1883,7 +1888,11 @@ class EmbeddedQwenProvider:
             raise _error("Local Qwen provider is closed")
         if self._inflight_id is not None:
             raise _error("Local Qwen provider is already generating")
-        self.ensure_context_plan_ready(request.model)
+        if not self.context_plan_ready:
+            # Start-up and first-turn preparation normally finish this already.
+            # If a direct caller arrives earlier, keep the JNI plan scan off the
+            # event loop.
+            await asyncio.to_thread(self.ensure_context_plan_ready, request.model)
         request_id = uuid.uuid4().hex
         bridge = self._bridge if self._bridge is not None else android_bridge()
         self._bridge = bridge
@@ -2093,15 +2102,11 @@ def install_local_provider_factory() -> None:
             context = requested or 8192
             pending = False
             if os.getenv("AGENT_WORKSPACE_EMBEDDED_PYTHON") == "chaquopy":
+                # Resolve the context plan lazily on the first turn instead of
+                # blocking provider construction (and therefore chat startup)
+                # with a synchronous JNI metadata/memory scan.
                 bridge = android_bridge()
-                plan = _decode(
-                    str(bridge.contextPlan(config.model, requested, memory_mode)), "context plan"
-                )
-                planned = _planned_context_size(plan, config.model, requested)
-                pending = planned is None
-                # This capacity is only an internal placeholder. Pending plans
-                # cannot derive turn budgets, compact history, or generate.
-                context = planned if planned is not None else requested or model_maximum
+                pending = True
             provider = EmbeddedQwenProvider(
                 config.id,
                 bridge=bridge,

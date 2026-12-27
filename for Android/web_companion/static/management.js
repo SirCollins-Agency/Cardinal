@@ -664,18 +664,58 @@
       await post(path, { ...fields, session_id: sessionId });
       if (current()) await extensions(isCurrent);
     }
-    $("extensionsList").replaceChildren();
-    for (const extension of value.extensions || []) {
-      const item = row(extension.identifier, `${extension.kind} · ${stateNames[extension.status] || extension.status}\n${(extension.command || []).join(" ")}\n${extension.config_source || ""}${extension.yolo ? `\n${t("YOLO 模式下直接运行，不再询问")}` : ""}`);
-      if (extension.status !== "approved") {
-        action(item, "check", t("批准此配置"), () => decide("/mobile/extensions/resolve", { request_id: extension.request_id, digest: extension.digest, allowed: true }));
-        action(item, "x", t("拒绝此配置"), () => decide("/mobile/extensions/resolve", { request_id: extension.request_id, digest: extension.digest, allowed: false }));
-      } else action(item, "shield", t("撤销授权"), () => decide("/mobile/extensions/revoke", { request_id: extension.request_id, digest: extension.digest }));
-      $("extensionsList").append(item);
+    const list = $("extensionsList");
+    list.replaceChildren();
+    const extensions = value.extensions || value.declarations || value.inventory?.declarations || [];
+    const readOnly = value.read_only === true;
+    const extensionStates = {
+      pending: t("待批准"),
+      approved: t("已启用"),
+      denied: stateNames.denied,
+      revoked: stateNames.revoked,
+      available: t("可用"),
+      invalid: t("配置错误"),
+    };
+    for (const extension of extensions) {
+      const lines = [];
+      const state = extensionStates[extension.status] || stateNames[extension.status] || extension.status || t("可用");
+      lines.push(extension.kind ? `${extension.kind} · ${state}` : state);
+      if (extension.error) lines.push(`${t("配置错误")}: ${extension.error}`);
+      else if (extension.reason) lines.push(String(extension.reason));
+      if (extension.config_source) lines.push(`${t("来源：")}${extension.config_source}`);
+      if (Array.isArray(extension.tools) && extension.tools.length) lines.push(`${t("工具：")}${extension.tools.join(", ")}`);
+      if (extension.active) lines.push(t("生效中"));
+      else if (extension.restart_required) lines.push(t("等待重启引擎"));
+      if ((extension.command || []).length) lines.push(extension.command.join(" "));
+      if (extension.yolo) lines.push(t("YOLO 模式下直接运行，不再询问"));
+      const item = row(String(extension.identifier || extension.kind || ""), lines.join("\n"));
+      if (!readOnly && extension.request_id && extension.digest) {
+        if (extension.status === "approved") {
+          action(item, "shield", t("撤销授权"), () => decide("/mobile/extensions/revoke", { request_id: extension.request_id, digest: extension.digest }));
+        } else {
+          const invalid = extension.status === "invalid" || Boolean(extension.configuration_error);
+          if (!invalid) action(item, "check", t("批准此配置"), () => decide("/mobile/extensions/resolve", { request_id: extension.request_id, digest: extension.digest, allowed: true }));
+          action(item, "x", t("拒绝此配置"), () => decide("/mobile/extensions/resolve", { request_id: extension.request_id, digest: extension.digest, allowed: false }));
+        }
+      }
+      list.append(item);
     }
-    $("btnExtensionsRestart").hidden = !value.restart_required;
+    const configurationErrors = Array.isArray(value.configuration_errors) ? value.configuration_errors : [];
+    for (const error of configurationErrors.slice(0, 8)) {
+      const item = row(t("配置错误"), String(error));
+      if (!configurationErrors.some((entry) => extensions.some((extension) => {
+        if (!extension.error) return false;
+        const error = String(extension.error);
+        const text = String(entry);
+        return error.includes(text) || text.includes(error);
+      }))) list.append(item);
+    }
+    $("btnExtensionsRestart").hidden = !value.restart_required || readOnly;
     $("btnExtensionsRestart").disabled = ui.context().activeTask || typeof native?.restartEngine !== "function";
-    status("extensionsStatus", value.restart_required ? t("配置已保存，等待重启引擎") : value.extensions?.length ? "" : t("没有配置扩展"));
+    if (value.restart_required) status("extensionsStatus", t("配置已保存，等待重启引擎"));
+    else if (value.storage_error || value.read_only) status("extensionsStatus", t("扩展不可用"), !!value.storage_error);
+    else if (extensions.length || configurationErrors.length) status("extensionsStatus", "");
+    else status("extensionsStatus", t("没有发现扩展配置"));
   }
   // ---- Memory: short notes about the user shared by every conversation ----
   let memoryEditing = null;

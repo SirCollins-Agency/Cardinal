@@ -3,9 +3,9 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "agent-workspace"
-version = "2.1.0"
-description = "Local-first Electron desktop and CLI agent workspace"
+name = "cardinal-agent-workspace"
+version = "2.2.0"
+description = "Cardinal - universal adaptive agent for Android: shared Python engine, CLI and evaluation tooling"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"

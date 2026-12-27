@@ -28,8 +28,8 @@ in the event-sourced graph.
 - catalog chat/embedding/speech models (`mobile_model_catalog.py`), merged with installed-state
   snapshots from the model manager;
 - installed arbitrary imported GGUF models discovered by the model manager;
-- candidate models from `CANDIDATE_MODELS` (evaluation only, never selectable in 1.0; see
-  [fabric/CANDIDATES.md](fabric/CANDIDATES.md));
+- candidate models from `CANDIDATE_MODELS` (evaluation-only metadata, never bundled or
+  router-selectable; see [fabric/CANDIDATES.md](fabric/CANDIDATES.md));
 - configured provider lanes with validated endpoints, lanes, capabilities and opaque API key
   references (never raw keys in config).
 

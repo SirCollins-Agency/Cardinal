@@ -470,6 +470,12 @@ class CardinalGraph:
         cutoff = int(payload[1])
         connection.execute("DELETE FROM nodes WHERE expires_at IS NOT NULL AND expires_at <= ?", (cutoff,))
         connection.execute("DELETE FROM edges WHERE expires_at IS NOT NULL AND expires_at <= ?", (cutoff,))
+        # Removing an expired node must not leave its non-expired edges dangling; the projection
+        # has to remain a valid graph for both queries and deterministic replay.
+        connection.execute(
+            "DELETE FROM edges WHERE src NOT IN (SELECT node_id FROM nodes) "
+            "OR dst NOT IN (SELECT node_id FROM nodes)"
+        )
 
     def _apply_event(self, connection: sqlite3.Connection, kind: str, payload: Any, ts_ms: int, seq: int) -> None:
         if kind == "graph.node.upsert" and isinstance(payload, dict):
@@ -611,7 +617,9 @@ class CardinalGraph:
         return {**receipt, "edge_id": edge_id, "expires_at": expires}
 
     def forget(self, node_id: str, *, cascade: bool = True, session_id: str = "default") -> dict[str, Any]:
-        if self.get_node(node_id) is None:
+        # An expired node is still a real projection row until prune runs; forgetting it must be
+        # allowed rather than reporting it as missing.
+        if self.get_node(node_id, include_expired=True) is None:
             raise KeyError(node_id)
         if not cascade:
             connection = self._connect()

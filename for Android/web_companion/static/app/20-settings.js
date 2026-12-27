@@ -268,6 +268,7 @@
     elements.btnProviderSettings.hidden = typeof bridge?.openSettings !== "function";
     $("btnRefreshModels").hidden = typeof bridge?.refreshProviderModels !== "function" || isLocalModel();
     syncControls();
+    if (typeof renderContextReceipt === "function") renderContextReceipt();
   }
 
   async function loadSettings() {

@@ -217,7 +217,7 @@ jobs:
           - Size: $SIZE bytes
           - Supported ABIs: arm64-v8a, x86_64
           - Minimum Android: 8.0 (API 26)
-          - Highlights: full-payload privacy checks and lane-aware endpoint policy; verified graph projections and thread parity; first-class imported GGUF registry entries; fast chat starts with deferred context planning; non-empty MCP/UTCP extension inventory and consent
+          - Highlights: unified Models Hub and model picker; consent-based per-session Charter/Brief/Outcome context with visible receipt; Answer/Plan/Act execution modes; English-by-default prompts that respect the user's language choice; 2.2.1 graph/Fabric/credential stability fixes
 
           Built from commit $GITHUB_SHA by GitHub Actions and verified with apksigner.
           On-device benchmarks are not claimed here; see docs/BENCHMARKS.md for the measurement policy.

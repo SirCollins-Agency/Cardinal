@@ -36,7 +36,7 @@ import cardinal_cbor as cbor
 import cardinal_native
 
 FABRIC_VERSION = "cardinal-fabric/1"
-PRODUCT_VERSION = "2.2.0"
+PRODUCT_VERSION = "2.3.0"
 PRIVACY_RANK = {"local_only": 0, "allow_lan": 1, "allow_cloud": 2}
 TASKS = frozenset({"chat", "phone", "summary", "subagent", "embedding", "speech", "vision", "research"})
 CAPABILITIES = frozenset({
@@ -146,6 +146,20 @@ def _model_name(value: Any) -> str:
     return value
 
 
+def _strict_bool(name: str, value: Any) -> bool:
+    if type(value) is not bool:
+        raise FabricError(f"{name} must be a boolean")
+    return value
+
+
+def _strict_optional_int(name: str, value: Any, *, minimum: int, maximum: int) -> int | None:
+    if value is None:
+        return None
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise FabricError(f"{name} must be an integer from {minimum} to {maximum}")
+    return value
+
+
 def _is_lan_private_host(host: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     """RFC1918 IPv4 or ULA IPv6 addresses that may use plain HTTP on the LAN."""
     if isinstance(host, ipaddress.IPv6Address) and host.ipv4_mapped is not None:
@@ -224,15 +238,13 @@ def normalize_provider(raw: Any) -> dict[str, Any]:
         raise FabricError("provider must be an object")
     provider_id = _identifier("provider id", raw.get("id"))
     kind = raw.get("kind", "openai-compatible")
-    if kind not in PROVIDER_KINDS:
+    if not isinstance(kind, str) or kind not in PROVIDER_KINDS:
         raise FabricError(f"provider kind must be one of {sorted(PROVIDER_KINDS)}")
     lane = raw.get("lane")
-    if lane not in PROVIDER_LANES:
+    if not isinstance(lane, str) or lane not in PROVIDER_LANES:
         raise FabricError("provider lane must be lan or cloud")
     endpoint = _endpoint(raw.get("endpoint"), lane=lane)
     models_raw = raw.get("models")
-    if isinstance(models_raw, str):
-        models_raw = [models_raw]
     if not isinstance(models_raw, list) or not models_raw or len(models_raw) > 64:
         raise FabricError("provider models must be a non-empty list (max 64)")
     models = [_model_name(item) for item in models_raw]
@@ -241,7 +253,7 @@ def normalize_provider(raw: Any) -> dict[str, Any]:
         raise FabricError("provider capabilities must be a list")
     capabilities = []
     for item in caps_raw:
-        if item not in CAPABILITIES:
+        if not isinstance(item, str) or item not in CAPABILITIES:
             raise FabricError(f"unknown capability: {item!r}")
         if item not in capabilities:
             capabilities.append(item)
@@ -251,18 +263,35 @@ def normalize_provider(raw: Any) -> dict[str, Any]:
             raise FabricError("api_key_ref must be a credential reference name, not a secret")
     if api_key_ref and endpoint.startswith("http://"):
         raise FabricError("API credentials may not be sent over plain HTTP")
+    name = raw.get("name")
+    if name is None:
+        name = provider_id
+    elif (
+        not isinstance(name, str)
+        or not name.strip()
+        or len(name) > 80
+        or any(ord(character) < 32 or ord(character) == 127 for character in name)
+    ):
+        raise FabricError("provider name must be a non-empty string without control characters (max 80)")
+    else:
+        name = name.strip()
+    enabled = _strict_bool("enabled", raw.get("enabled", True))
+    discovered = _strict_bool("discovered", raw.get("discovered", False))
+    context_window = _strict_optional_int(
+        "context_window", raw.get("context_window"), minimum=1, maximum=1_000_000_000
+    )
     return {
         "id": provider_id,
-        "name": str(raw.get("name") or provider_id)[:80],
+        "name": name,
         "kind": kind,
         "lane": lane,
         "endpoint": endpoint,
         "models": models,
         "capabilities": capabilities,
         "api_key_ref": api_key_ref,
-        "enabled": bool(raw.get("enabled", True)),
-        "context_window": int(raw["context_window"]) if raw.get("context_window") else None,
-        "discovered": bool(raw.get("discovered", False)),
+        "enabled": enabled,
+        "context_window": context_window,
+        "discovered": discovered,
     }
 
 
@@ -270,7 +299,7 @@ def normalize_config(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise FabricError("config must be an object")
     privacy_mode = raw.get("privacy_mode", "local_only")
-    if privacy_mode not in PRIVACY_RANK:
+    if not isinstance(privacy_mode, str) or privacy_mode not in PRIVACY_RANK:
         raise FabricError("privacy_mode must be local_only, allow_lan or allow_cloud")
     providers_raw = raw.get("providers", [])
     if not isinstance(providers_raw, list) or len(providers_raw) > 32:
@@ -288,23 +317,26 @@ def normalize_config(raw: Any) -> dict[str, Any]:
         raise FabricError("role_preferences must be an object")
     role_preferences = {}
     for role, value in roles_raw.items():
-        if role not in TASKS:
+        if not isinstance(role, str) or role not in TASKS:
             raise FabricError(f"unknown role preference: {role!r}")
         if value in (None, ""):
             continue
         role_preferences[role] = _model_name(value)
+    if "loopback_openai" in raw and not isinstance(raw["loopback_openai"], Mapping):
+        raise FabricError("loopback_openai must be an object")
     loopback = raw.get("loopback_openai")
     if not isinstance(loopback, Mapping):
         loopback = dict(DEFAULT_CONFIG["loopback_openai"])
     alias = loopback.get("model_alias", "cardinal/auto")
     if not isinstance(alias, str) or not re.fullmatch(r"[A-Za-z0-9._/-]{1,64}", alias):
         raise FabricError("invalid loopback model alias")
+    enabled = _strict_bool("loopback_openai.enabled", loopback.get("enabled", True))
     return {
         "version": 1,
         "privacy_mode": privacy_mode,
         "providers": providers,
         "role_preferences": role_preferences,
-        "loopback_openai": {"enabled": bool(loopback.get("enabled", True)), "model_alias": alias},
+        "loopback_openai": {"enabled": enabled, "model_alias": alias},
     }
 
 

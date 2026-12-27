@@ -1145,16 +1145,19 @@
     const used = available.filter((collection) => chosen.has(collection.id));
     // With a single knowledge base the chip only appears once a conversation chose otherwise.
     chip.hidden = value.enabled === false || (available.length < 2 && !value.explicit);
-    $("knowledgeChipLabel").textContent = !used.length ? t("不用知识库")
+    const summary = !used.length ? t("不用知识库")
       : used.length === available.length && available.length > 1 ? t("全部知识库")
       : used.length === 1 ? knowledgeLabel(used[0]) : t("{0} 个知识库", used.length);
+    $("knowledgeChipLabel").textContent = summary;
     const title = t("本对话使用的知识库：{0}", used.length ? used.map(knowledgeLabel).join(t("、")) : t("无"));
     chip.title = title;
     chip.setAttribute("aria-label", title);
     chip.dataset.empty = String(!used.length);
+    chip.dataset.summary = value.enabled === false ? t("知识库已关闭") : summary;
     // A number only when the conversation leaves some knowledge bases out.
     $("knowledgeChipBadge").hidden = used.length === available.length;
     $("knowledgeChipBadge").textContent = String(used.length);
+    window.dispatchEvent(new CustomEvent("agent-knowledge-rendered", { detail: { enabled: value.enabled !== false, used: used.map(knowledgeLabel), available: available.length } }));
   }
   async function knowledgeChip() {
     const sessionId = ui.context().sessionId;
@@ -2643,9 +2646,62 @@
     }
   }
 
+  function setModelBadges(card, badges) {
+    const body = card.querySelector(".management-row-body") || card;
+    let container = body.querySelector(".model-hub-badges");
+    if (!container) { container = document.createElement("div"); container.className = "model-hub-badges"; body.append(container); }
+    const signature = JSON.stringify(badges);
+    if (container.dataset.signature === signature) return;
+    container.dataset.signature = signature;
+    container.replaceChildren(...badges.map(([label, tone]) => {
+      const item = document.createElement("span"); item.className = "model-badge"; item.textContent = label;
+      if (tone) item.dataset.tone = tone;
+      return item;
+    }));
+  }
+  function setModelFit(card, fit) {
+    const body = card.querySelector(".management-row-body") || card;
+    let node = body.querySelector(".model-hub-fit");
+    if (!node) { node = document.createElement("p"); node.className = "model-hub-fit"; body.append(node); }
+    node.textContent = fit.text || "";
+    if (fit.tone) node.dataset.tone = fit.tone; else delete node.dataset.tone;
+    node.hidden = !fit.text;
+  }
+  function modelFitInfo(model, storageFree, availableRam) {
+    const required = Number(model.size_bytes) || 0;
+    const ram = Number(model.minimum_available_ram_bytes) || 0;
+    const storageKnown = Number.isFinite(storageFree);
+    const ramKnown = Number.isFinite(availableRam);
+    if (storageKnown && required > 0 && !model.installed && required > storageFree) return { tone: "warn", text: t("存储空间不足：需要 {0}，可用 {1}", bytes(required), bytes(storageFree)) };
+    if (ramKnown && ram > 0 && ram > availableRam) return { tone: "warn", text: t("可用内存可能不足：预计需要 {0}，当前可用 {1}", bytes(ram), bytes(availableRam)) };
+    if (model.installed) {
+      const parts = [];
+      if (required > 0) parts.push(t("已占用 {0} 存储", bytes(required)));
+      if (storageKnown) parts.push(t("可用存储 {0}", bytes(storageFree)));
+      if (ramKnown && ram > 0) parts.push(t("预计运行时需 {0} 内存", bytes(ram)));
+      return { tone: "", text: parts.join(" · ") };
+    }
+    if (required > 0 && storageKnown) return { tone: "", text: t("需要下载 {0}，下载后可用存储 {1}", bytes(required), bytes(Math.max(0, storageFree - required))) };
+    return { tone: "", text: required > 0 ? t("需要约 {0} 存储", bytes(required)) : "" };
+  }
+  function applyLocalModelFilter() {
+    const query = ($("localModelSearch")?.value || "").trim().toLowerCase();
+    const filter = $("localModelFilter")?.value || "all";
+    const matches = (card) => {
+      if (query && !(card.dataset.search || "").includes(query)) return false;
+      if (filter === "installed") return card.dataset.installed === "true";
+      if (filter === "downloadable") return card.dataset.downloadable === "true";
+      if (filter === "importable") return card.dataset.importable === "true";
+      return true;
+    };
+    let visible = 0;
+    for (const card of $("localModelList").children) { const show = matches(card); card.hidden = !show; if (show) visible += 1; }
+    for (const id of ["embeddingModelList", "speechModelList"]) for (const card of $(id).children) card.hidden = !matches(card);
+    $("localModelListEmpty").hidden = visible > 0;
+  }
   async function localModels(isCurrent = () => true) {
     const [value, capabilities] = await Promise.all([ui.apiJson("/mobile/local-models"), ui.apiJson("/mobile/capabilities")]); if (!isCurrent()) return;
-    for (const model of [...(value.models || []), ...(value.vision_components || []), ...(value.speech_models || [])]) model.title = modelTitle(model.title);
+    for (const model of [...(value.models || []), ...(value.vision_components || []), ...(value.speech_models || []), ...(value.embedding_models || [])]) model.title = modelTitle(model.title);
     const engine = value.native_engine || {}; const measurement = value.measurement || {};
     deviceEngineAvailable = !!engine.available;
     deviceModelChoices(value);
@@ -2662,7 +2718,8 @@
       [t("可用交换内存"), bytes(plan.available_swap_bytes)],
     ] : profile?.active ? [[t("上下文上限"), planPending ? t("等待内存恢复") : `${profile.context_tokens} Token`]] : [];
     const outputTokens = contextStatus?.max_output_tokens ?? profile?.max_output_tokens;
-    terms("localModelSummary", [[t("当前模型"), value.model], [t("当前推理"), value.route === "embedded_qwen" ? t("本机 CPU") : value.route === "local_endpoint" ? t("本地 HTTP 引擎") : t("远程模型")], [t("本机引擎"), engine.available ? t("llama.cpp 已就绪") : engine.last_error || t("未就绪")], ...(engine.cpu_build ? [[t("CPU 指令"), engine.cpu_build === "armv8.2-dotprod" ? t("ARMv8.2 点积加速") : t("通用 ARMv8")]] : []),...capacityTerms, ...(!planPending && outputTokens != null ? [[t("每轮输出上限"), `${outputTokens} Token`]] : []), [t("可用于模型的内存"), bytes(plan?.available_ram_bytes ?? capabilities.android?.memory_usable_bytes ?? capabilities.android?.memory_available_bytes)], [t("系统空闲内存"), bytes(plan?.system_available_ram_bytes ?? capabilities.android?.memory_available_bytes)], [t("可用存储"), bytes(value.storage_free_bytes)], [t("首 Token"), measurement.first_token_ms == null ? t("未测量") : `${measurement.first_token_ms} ms`], ...(measurement.prompt_cached_tokens == null || measurement.prompt_tokens == null ? [] : [[t("复用输入"), `${measurement.prompt_cached_tokens} / ${measurement.prompt_tokens} Token`]]), ...(Number.isFinite(measurement.prompt_tokens_per_second) ? [[t("输入处理速度"), `${measurement.prompt_tokens_per_second.toFixed(2)} Token/s`]] : []), ...(Number.isInteger(measurement.threads) ? [[t("推理线程"), Number.isInteger(measurement.threads_lowest) && measurement.threads_lowest < measurement.threads ? `${measurement.threads} → ${measurement.threads_lowest} · ${t("降温")}` : `${measurement.threads}`]] : []),[t("生成速度"), measurement.tokens_per_second == null ? t("未测量") : `${measurement.tokens_per_second.toFixed(2)} Token/s`], ...(measurement.tool_grammar ? [[t("工具调用约束"), measurement.tool_grammar === "lazy" ? t("已启用 · 纠正 {0} 次", measurement.tool_grammar_resamples || 0) : measurement.tool_grammar === "abandoned" ? t("本轮中途停用") : t("不可用")]] : [])]);
+    const availableRam = plan?.available_ram_bytes ?? capabilities.android?.memory_usable_bytes ?? capabilities.android?.memory_available_bytes;
+    terms("localModelSummary", [[t("当前模型"), value.model], [t("当前推理"), value.route === "embedded_qwen" ? t("本机 CPU") : value.route === "local_endpoint" ? t("本地 HTTP 引擎") : t("远程模型")], [t("本机引擎"), engine.available ? t("llama.cpp 已就绪") : engine.last_error || t("未就绪")], ...(engine.cpu_build ? [[t("CPU 指令"), engine.cpu_build === "armv8.2-dotprod" ? t("ARMv8.2 点积加速") : t("通用 ARMv8")]] : []),...capacityTerms, ...(!planPending && outputTokens != null ? [[t("每轮输出上限"), `${outputTokens} Token`]] : []), [t("可用于模型的内存"), bytes(availableRam)], [t("系统空闲内存"), bytes(plan?.system_available_ram_bytes ?? capabilities.android?.memory_available_bytes)], [t("可用存储"), bytes(value.storage_free_bytes)], [t("首 Token"), measurement.first_token_ms == null ? t("未测量") : `${measurement.first_token_ms} ms`], ...(measurement.prompt_cached_tokens == null || measurement.prompt_tokens == null ? [] : [[t("复用输入"), `${measurement.prompt_cached_tokens} / ${measurement.prompt_tokens} Token`]]), ...(Number.isFinite(measurement.prompt_tokens_per_second) ? [[t("输入处理速度"), `${measurement.prompt_tokens_per_second.toFixed(2)} Token/s`]] : []), ...(Number.isInteger(measurement.threads) ? [[t("推理线程"), Number.isInteger(measurement.threads_lowest) && measurement.threads_lowest < measurement.threads ? `${measurement.threads} → ${measurement.threads_lowest} · ${t("降温")}` : `${measurement.threads}`]] : []),[t("生成速度"), measurement.tokens_per_second == null ? t("未测量") : `${measurement.tokens_per_second.toFixed(2)} Token/s`], ...(measurement.tool_grammar ? [[t("工具调用约束"), measurement.tool_grammar === "lazy" ? t("已启用 · 纠正 {0} 次", measurement.tool_grammar_resamples || 0) : measurement.tool_grammar === "abandoned" ? t("本轮中途停用") : t("不可用")]] : [])]);
     $("localContextCustomInput").max = String(plan?.model_max_context_tokens || 262144);
     $("localContextHint").textContent = planPending
       ? t("{0}。设置仍可调整；下次推理前会重新检查内存。", planError?.message || t("当前可用内存不足"))
@@ -2678,39 +2735,83 @@
     setUnavailable($("btnUnloadLocalModel"), deviceBusyReason || (!engine.available ? t("本机引擎尚未就绪") : ""));
     setUnavailable($("btnRestoreCloudModel"), deviceBusyReason || (typeof native?.restorePreviousProvider !== "function" ? t("请在 Android 应用中恢复模型配置") : value.route !== "embedded_qwen" ? t("当前未启用本机模型") : ""));
     status("localModelControlStatus", deviceBusyReason || (!engine.available ? engine.last_error || t("本机引擎尚未就绪") : ""));
-    const entries = [...(value.models || []), ...(value.vision_components || []), ...(value.speech_models || [])];
-    const list = $("localModelList"); const speechList = $("speechModelList"); const activeDownload = entries.find(model => activeDownloadStates.includes(model.state)); const downloading = !!activeDownload;
+    const chatEntries = value.models || [];
+    const projectionEntries = value.vision_components || [];
+    const speechEntries = value.speech_models || [];
+    const embeddingEntries = value.embedding_models || [];
+    const entries = [...chatEntries, ...projectionEntries, ...speechEntries, ...embeddingEntries];
+    const storageFree = value.storage_free_bytes;
+    const list = $("localModelList"); const speechList = $("speechModelList"); const embeddingList = $("embeddingModelList");
+    $("embeddingSection").hidden = !embeddingEntries.length;
+    const activeDownload = entries.find(model => activeDownloadStates.includes(model.state)); const downloading = !!activeDownload;
+    const banner = $("localModelDownloadBanner");
+    banner.hidden = !activeDownload;
+    banner.className = activeDownload ? "model-hub-download" : "setting-hint";
+    banner.textContent = activeDownload ? t("一次只能下载一个模型：{0}（{1}）。其他下载会在它完成或暂停后可用。", activeDownload.title || activeDownload.model_id, downloadState(activeDownload)) : "";
+    const summary = $("localModelHubSummary");
+    const installedChat = chatEntries.filter(model => model.installed).length;
+    const downloadableChat = chatEntries.filter(model => !model.installed && !model.local_import && !model.local_artifact).length;
+    const installedEmbedding = embeddingEntries.filter(model => model.installed).length;
+    const summaryItems = [
+      t("对话模型：{0} / {1} 已安装", installedChat, chatEntries.length),
+      ...(embeddingEntries.length ? [t("嵌入模型：{0} / {1} 已安装", installedEmbedding, embeddingEntries.length)] : []),
+      ...(downloadableChat ? [t("可下载对话模型：{0}", downloadableChat)] : []),
+      t("可用存储：{0}", bytes(storageFree)),
+      ...(Number.isFinite(availableRam) ? [t("可用于模型的内存：{0}", bytes(availableRam))] : []),
+    ];
+    summary.replaceChildren(...summaryItems.map(text => { const item = document.createElement("span"); item.className = "model-hub-stat"; item.textContent = text; return item; }));
     const ids = new Set();
     for (const model of entries) {
       const projection = model.kind === "vision_projection";
       // Speech recognition weights serve the microphone button, listed in their own section.
       const speech = model.kind === "speech_recognition";
-      const home = speech ? speechList : list;
+      // Embedding weights serve knowledge-base search; never offered as a chat model.
+      const embedding = model.kind === "embedding";
+      const home = embedding ? embeddingList : speech ? speechList : list;
       ids.add(model.model_id);
       let card = [...home.children].find(item => item.dataset.modelId === model.model_id);
       if (!card) { card = row(model.title); card.classList.add("local-model-card"); card.dataset.modelId = model.model_id; const progress = document.createElement("progress"); progress.max = 1; progress.setAttribute("aria-label", t("{0}下载进度", model.title)); card.append(progress); const links = document.createElement("div"); links.className = "model-sources"; for (const [label, address] of [[t("模型主页"), model.source_page], [t("直接下载"), model.download_url]]) { try { const url = new URL(address); if (url.protocol !== "https:") continue; const link = document.createElement("a"); link.href = url.href; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = label; links.append(link); } catch {} } card.append(links); const actions = document.createElement("div"); actions.className = "model-actions"; card.append(actions); home.append(card); }
-      const vision = !projection && model.supports_vision ? t("\n图片理解：{0}", !engine.supports_vision ? t("需支持视觉的本机引擎") : model.vision_component_installed ? t("视觉组件已就绪") : t("请下载配套视觉组件")) : "";
-      card.querySelector("small").textContent = `${t(model.publisher || "")} · ${model.local_import ? t("用户导入 · GGUF") : model.local_artifact ? t("工具训练版 · 实验") : model.official_weights ? t("官方量化") : t("社区量化")} · ${t(model.license || "")}\n${bytes(model.size_bytes)}${projection ? t(" · 配套图片理解组件") : speech ? t(" · 中文、英文、日语、韩语、粤语") : t(" · 预计需 {0} 可用内存", bytes(model.minimum_available_ram_bytes))}${vision}\n${model.local_artifact && !model.installed ? t("请选择此版本对应的 GGUF 文件导入") : downloadState(model)}${model.error ? t("：{0}", localizeError(model.error)) : ""}`;
+      const kindLabel = projection ? t("图片理解组件") : speech ? t("离线语音") : embedding ? t("知识库嵌入") : t("llama.cpp 本机");
+      const badges = [[String(model.format || "gguf").toUpperCase()], [kindLabel]];
+      if (model.local_import) badges.push([t("用户导入")]);
+      else if (model.local_artifact) badges.push([t("工具训练版 · 实验")]);
+      else if (model.official_weights) badges.push([t("官方量化")]);
+      else badges.push([t("社区量化")]);
+      if (model.installed) badges.push([t("已安装"), "good"]);
+      else if (activeDownloadStates.includes(model.state)) badges.push([t("下载中")]);
+      else if (model.state === "failed") badges.push([t("下载失败"), "warn"]);
+      else badges.push([t("未安装"), "muted"]);
+      setModelBadges(card, badges);
+      setModelFit(card, modelFitInfo(model, storageFree, availableRam));
+      card.dataset.installed = String(!!model.installed);
+      card.dataset.downloadable = String(!model.installed && !model.local_import && !model.local_artifact);
+      card.dataset.importable = String(!!model.local_artifact && !model.installed);
+      card.dataset.search = [model.model_id, model.title, model.publisher, model.license, kindLabel, projection ? "vision" : speech ? "speech" : embedding ? "embedding" : "chat"].filter(Boolean).join(" ").toLowerCase();
+      const vision = !projection && !embedding && model.supports_vision ? t("\n图片理解：{0}", !engine.supports_vision ? t("需支持视觉的本机引擎") : model.vision_component_installed ? t("视觉组件已就绪") : t("请下载配套视觉组件")) : "";
+      const memoryNote = projection ? t(" · 配套图片理解组件") : speech ? t(" · 中文、英文、日语、韩语、粤语") : embedding ? (model.dimensions ? t(" · {0} 维向量", model.dimensions) : "") : (Number.isFinite(model.minimum_available_ram_bytes) ? t(" · 预计需 {0} 可用内存", bytes(model.minimum_available_ram_bytes)) : "");
+      const sourceKind = model.local_import ? t("用户导入 · GGUF") : model.local_artifact ? t("工具训练版 · 实验") : embedding ? t("嵌入模型") : model.official_weights ? t("官方量化") : t("社区量化");
+      card.querySelector("small").textContent = `${t(model.publisher || "")} · ${sourceKind} · ${t(model.license || "")}\n${bytes(model.size_bytes)}${memoryNote}${vision}\n${model.local_artifact && !model.installed ? t("请选择此版本对应的 GGUF 文件导入") : downloadState(model)}${model.error ? t("：{0}", localizeError(model.error)) : ""}`;
       const progress = card.querySelector("progress"); progress.hidden = ![...activeDownloadStates, "paused"].includes(model.state); progress.value = model.progress || 0;
       const signature = `${model.state}:${!!model.has_local_files}:${busy}:${!!engine.available}:${activeDownload?.model_id}:${value.model}:${value.route}`;
       if (card.dataset.signature !== signature) { card.dataset.signature = signature; const actions = card.querySelector(".model-actions"); actions.replaceChildren();
         if (["queued", "downloading", "waiting_network"].includes(model.state)) namedAction(actions, "pause", t("暂停下载"), async () => { await post("/mobile/local-models/cancel", { model_id: model.model_id }); await localModels(isCurrent); });
         else if (!model.installed && model.local_artifact) { const button = namedAction(actions, "folder-open", t("导入 GGUF 模型"), () => { nativeResult("importLocalModel", model.model_id); status("localModelsStatus", t("请选择 GGUF 模型文件，导入后将校验 SHA-256")); }); button.disabled = busy || typeof native?.importLocalModel !== "function"; }
         else if (!model.installed && model.local_import) { const button = namedAction(actions, "trash-2", t("移除无效导入"), async () => { if (!window.confirm(t("移除 {0} 的文件？", model.title))) return; await post("/mobile/local-models/remove", { model_id: model.model_id }); await localModels(isCurrent); }); button.disabled = busy; }
-        else if (!model.installed && model.state !== "verifying") { const button = namedAction(actions, "download", model.downloaded_bytes ? t("继续下载") : projection ? t("下载视觉组件") : speech ? t("下载语音模型") : t("下载模型"), async () => { await post("/mobile/local-models/download", { model_id: model.model_id, ...downloadSource(model) }); await localModels(isCurrent); }); setUnavailable(button, downloading ? t("{0} 正在{1}，完成或暂停后可下载", activeDownload.title || activeDownload.model_id, activeDownload.state === "verifying" ? t("校验") : t("下载")) : ""); }
-        if (model.installed && !projection && !speech) { const button = namedAction(actions, "play", value.model === model.model_id && value.route === "embedded_qwen" ? t("当前模型") : t("使用此模型"), () => {
+        else if (!model.installed && model.state !== "verifying") { const button = namedAction(actions, "download", model.downloaded_bytes ? t("继续下载") : projection ? t("下载视觉组件") : speech ? t("下载语音模型") : embedding ? t("下载嵌入模型") : t("下载模型"), async () => { await post("/mobile/local-models/download", { model_id: model.model_id, ...downloadSource(model) }); await localModels(isCurrent); }); setUnavailable(button, downloading ? t("{0} 正在{1}，完成或暂停后可下载", activeDownload.title || activeDownload.model_id, activeDownload.state === "verifying" ? t("校验") : t("下载")) : ""); }
+        if (model.installed && !projection && !speech && !embedding) { const button = namedAction(actions, "play", value.model === model.model_id && value.route === "embedded_qwen" ? t("当前模型") : t("使用此模型"), () => {
           nativeResult("selectLocalModel", model.model_id); status("localModelsStatus", t("模型配置已保存，正在切换引擎"));
           // After the restart the model reads its instructions once, ahead of the first message (app/27-setup.js).
           try { window.localStorage.setItem("agent-mobile-setup-pending-v1", JSON.stringify({ prepare: model.model_id })); } catch { /* it reads them with the first message instead */ }
         }); button.disabled = busy || !engine.available || typeof native?.selectLocalModel !== "function"; }
-        if (model.has_local_files || model.installed || model.downloaded_bytes) { const button = namedAction(actions, "trash-2", projection ? t("移除视觉组件") : speech ? t("移除语音模型") : t("移除模型"), async () => { if (!window.confirm(t("移除 {0} 的已下载文件？", model.title))) return; await post("/mobile/local-models/remove", { model_id: model.model_id }); await localModels(isCurrent); }); button.disabled = busy || activeDownloadStates.includes(model.state); }
+        if (model.has_local_files || model.installed || model.downloaded_bytes) { const button = namedAction(actions, "trash-2", projection ? t("移除视觉组件") : speech ? t("移除语音模型") : embedding ? t("移除嵌入模型") : t("移除模型"), async () => { if (!window.confirm(t("移除 {0} 的已下载文件？", model.title))) return; await post("/mobile/local-models/remove", { model_id: model.model_id }); await localModels(isCurrent); }); button.disabled = busy || activeDownloadStates.includes(model.state); }
       }
       let actionStatus = card.querySelector(".model-action-status");
       if (!actionStatus) { actionStatus = document.createElement("p"); actionStatus.className = "model-action-status"; actionStatus.setAttribute("role", "status"); card.append(actionStatus); }
       actionStatus.textContent = !model.installed && downloading && model.model_id !== activeDownload.model_id ? t("{0} 正在{1}，完成或暂停后可下载", activeDownload.title || activeDownload.model_id, activeDownload.state === "verifying" ? t("校验") : t("下载")) : "";
       actionStatus.hidden = !actionStatus.textContent;
     }
-    for (const card of [...list.children, ...speechList.children]) if (!ids.has(card.dataset.modelId)) card.remove();
+    for (const collection of [list, embeddingList, speechList]) for (const card of [...collection.children]) if (!ids.has(card.dataset.modelId)) card.remove();
+    applyLocalModelFilter();
     voiceInputSettings();
     status("localModelsStatus", "");
     window.clearTimeout(modelPoll);
@@ -3518,6 +3619,8 @@
   on("workflowImportForm", "submit", async () => { if (!$("workflowReviewed").checked) throw new Error(t("请先核对操作内容")); let document; try { document = JSON.parse($("workflowImportData").value); } catch { throw new Error(t("导入内容不是有效的 JSON，请检查后重试")); } await post($("workflowImportMode").value === "record" ? "/mobile/workflows/record" : "/mobile/workflows/import", $("workflowImportMode").value === "record" ? { ...document, reviewed: true } : { document }); $("workflowImportForm").reset(); await workflows(); }, "workflowsStatus");
   on("btnEvaluationExport", "click", async () => shareDocument(t("Android 实测结果"), await ui.apiJson("/mobile/evaluations/export"), "evaluationsStatus"), "evaluationsStatus");
   on("btnEvaluationPlan", "click", async () => { const device = await ui.apiJson("/mobile/android-system/status"); const context = ui.context(); const plan = await post("/mobile/evaluations/plan", { metadata: { device: device.device, app_version: device.app_version, model: context.settings.model, budget_steps: 30, retry_policy: "no automatic task retries; inspect state first" }, repetitions: 1, task_retries: 0 }); await shareDocument(t("Android 固定评测计划"), plan, "evaluationsStatus"); }, "evaluationsStatus");
+  $("localModelSearch").addEventListener("input", applyLocalModelFilter);
+  $("localModelFilter").addEventListener("change", applyLocalModelFilter);
   on("btnImportGguf", "click", () => { nativeResult("importLocalModel", ""); status("localModelsStatus", t("请选择 GGUF 模型文件，导入后将校验 SHA-256 并保存到私有目录")); }, "localModelsStatus");
   on("btnProbeLocalModel", "click", async () => { const data = await post("/mobile/local-models/probe", {}); await localModels(); status("localModelsStatus", data.available ? data.reason || t("引擎已连接") : data.reason, !data.available); }, "localModelsStatus");
   for (const id of ["localDeviceModelSelector", "localMemorySelector"]) $(id).addEventListener("change", deviceStatus);

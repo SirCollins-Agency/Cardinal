@@ -112,7 +112,7 @@ def lead_instructions(team: Team, *, review: bool) -> str:
             "modules, a literature check beside a computation). Then split the request: decide "
             "what each chosen expert should find out, work through or check."
         )
-        title = "'title' their name in the user's language"
+        title = "'title' their name in the language the user asks for or clearly prefers (English by default)"
         roster = "The expert library (id, name: scope):\n" + library_catalog()
     else:
         pick = (

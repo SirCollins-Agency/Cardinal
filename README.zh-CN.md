@@ -8,7 +8,7 @@
 <p align="center"><strong>你的设备，你的模型，你的规则。</strong><br><em>Consider it handled — then show the proof.</em></p>
 
 <p align="center">
-  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%202.2.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%202.3.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a 与 x86_64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
@@ -16,7 +16,7 @@
 
 Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手机变成私有、本地优先的智能体工作区。它用真实工具规划并执行多步骤任务——文件、PDF、网页、可选 Linux 工具链和 Android 系统操作；开启无障碍服务后，还能按你的要求操作其他应用。模型是可替换的卡匣：你选择的云端 API、局域网里的 Ollama / LocalAI，或通过 llama.cpp 在手机上离线运行的 GGUF 模型。全部打包在一个 APK 中，不需要 Termux 或 root。
 
-**Cardinal 2.2.0** 是当前版本（`com.origin.cardinal`，已签名）。它沿用开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）与 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。2.2.0 加固 Fabric 与图边界、补齐导入 GGUF 在 Python/Rust 中的发现与覆盖路由、通过延迟上下文规划加快对话启动，并提供明确授权的 MCP/UTCP 扩展清单。详见 [docs/](docs/README.md)。
+**Cardinal 2.3.0** 是当前版本（`com.origin.cardinal`，已签名）。它沿用开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）与 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。2.3.0 新增统一的模型中心与模型选择器（服务商、下载和导入的 GGUF 模型），基于明确同意的分对话 Charter/Brief/Outcome 上下文与可见摘要，回答/计划/执行三种执行方式，默认英文并尊重用户语言选择的提示词策略，以及 2.2.1 稳定性修复。详见 [docs/](docs/README.md)。
 
 ## 下载 APK
 
@@ -24,7 +24,7 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
   <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20下载%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="下载 Cardinal-android.apk"></a>
 </p>
 
-点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 2.2.0 使用独立包名（`com.origin.cardinal`），可直接覆盖升级 Cardinal 1.0.0 与 2.1.0，并与上游 Agent Workspace 共存，不会覆盖升级上游版本。
+点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 2.3.0 使用独立包名（`com.origin.cardinal`），可直接覆盖升级 Cardinal 1.0.0、2.1.0 与 2.2.0，并与上游 Agent Workspace 共存，不会覆盖升级上游版本。
 
 - **系统要求：** Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`，推荐）或 `x86_64`，3.5–4 GB 及以上内存级别（推荐 4 GB；3.5–4 GB 手机以 0.8B Q4 模型为主）；纯 32 位系统无法安装。
 - **界面：** 由系统 Android System WebView（Chromium 80+）渲染；WebView 缺失或过旧时会说明原因并引导更新。
@@ -32,7 +32,17 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
 - **更新：** 应用内更新器在启动时及约每 12 小时检查本仓库 Releases，校验 SHA-256、版本号和签名身份后才提示安装。
 - **验证状态：** APK 由本仓库 GitHub Actions 构建并签名，详见 [Release verification](docs/RELEASE.md)；依赖真实设备或无障碍体验的结论在 [docs/BENCHMARKS.md](docs/BENCHMARKS.md) 中如实标注，未把模拟器结果当作真机结果。
 
-## Cardinal 2.2.0 新增内容
+## Cardinal 2.3.0 新增内容
+
+- **按对话、需同意的上下文：** 每个对话都可以编辑协作约定（Charter：AI 应怎样与你合作）、对话背景（Brief：这个对话在做什么）和期望结果（Outcome）。它们保存在会话元数据旁车文件中，只有你为这个对话打开使用开关后才会发送，并以确定方式注入每个模型回合（包括本机模型和导入的 GGUF）。冻结提示词发生变化时以附注下发；关闭或清空后也会明确通知模型不再使用。删除对话时一并遗忘这些上下文。
+- **统一的模型中心：** “本地模型”页改为可搜索的模型中心，提供状态/筛选、格式与运行时徽章、已安装/可下载/可导入状态、按可用存储和内存估算的适配提示，以及在单次只能下载一个模型时如实显示的下载占用提示。嵌入模型单独列出，仅用于知识库检索，不能选作对话模型。页面明确说明本机推理只支持 GGUF（llama.cpp），其他格式需先转换。
+- **统一的模型选择器：** 输入区的模型面板把服务商模型与已安装的本机和导入 GGUF 模型合并为一个可搜索列表并带徽章。选择本机模型通过原生 `selectLocalModel` 桥接切换；当前使用本机服务商时，不会把远程服务商模型混入列表。
+- **回答 / 计划 / 执行方式：** 执行按当前权限直接工作；计划先只读查看并给出计划，批准后执行；回答是新增的只读问答模式。后端校验 `answer_mode` 冲突、把工具限制为只读并附加明确回答模式说明，同时保持 `plan_mode` 载荷与事件兼容。任务卡片显示当前方式徽章。
+- **可见的上下文摘要：** 输入区的摘要按钮显示当前执行方式、模型和已同意上下文是否开启，点开可查看会话、模型、方式、计划状态、上下文、知识库和附件，并编辑同意开关及 Charter/Brief/Outcome；会话菜单也能打开同一编辑面板。
+- **2.2.1 稳定性修复：** 图清理删除过期节点留下的悬空边，`forget` 接受已过期节点；Fabric 配置校验拒绝非布尔开关、无效名称和畸形字段；删除已保存的服务商密钥时同步清除配置中的 `api_key_ref`。
+- **语言策略：** 面向模型的提示词默认使用英语，并遵循用户要求或明显偏好的语言（包括用户书写所用的语言），同时保持代码、命令、文件名和字面文件内容不变。
+
+### Cardinal 2.2.0 改进
 
 - **Fabric 隐私与端点加固：** `loopback_openai.enabled` 在 `/v1/models`、`/v1/chat/completions` 和 `openai_chat()` 中统一生效（`/v1/*` 是单独的可选 OpenAI 兼容翻译接口，正常应用对话仍走 runner/provider 边界）；敏感输入扫描覆盖完整请求载荷，超大请求按 fail-closed 归入 `local_only`；`needs_tools` 在 Python 与 Rust 中要求 `tools` 能力；端点策略按通道执行（云端必须 HTTPS，回环仅限设备内传输，HTTP 不得携带凭据，私有局域网 HTTP 仅允许私有地址）。
 - **图与 `.cardinal-thread` 完整性：** `verify_chain()` 校验 SQL 元数据与签名信封一致，审计与投影重建采用已验证值；`validate_thread()` 将节点/边投影绑定到回放事件，并与 Rust 校验一致（规范化外层 CBOR、必填非负时间戳、拒绝伪造标签/边）；TTL 可见性在 `get_node`、`edges`、`neighbors` 中一致；`forget(cascade=False)` 不再删除关联边。
@@ -78,7 +88,7 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
 - **回复里的卡片**：清单可以勾选，对比表并排列出选项，日程卡片一键加到日历，地点卡片一键导航，「下一步」卡片点一下就发出对应的要求。
 - **模型与思考程度**：点输入框里的模型按钮，在常用的模型配置之间切换，用滑杆调思考程度；云端模型之间切换不重启引擎。消息可以编辑后重发，回复可以重新生成，对话可以归档或彻底删除。
 - **公式与流程图**：回复中的 LaTeX 公式和 Mermaid 流程图直接渲染。
-- **计划模式与技能**：计划模式下 Agent 只看不改，先给计划，你同意后再执行；「技能」页安装官方技能或导入 SKILL.md，Agent 需要时才读取。技能可以用带签名的分享码分享，导入前会显示签名人，以及说明里提到的发消息、付款、删除、个人信息等内容。
+- **回答、计划与执行方式及技能**：回答模式只看只答；计划模式只看不改，先给计划，你同意后再执行；执行模式按当前权限直接工作。「技能」页安装官方技能或导入 SKILL.md，Agent 需要时才读取。技能可以用带签名的分享码分享，导入前会显示签名人，以及说明里提到的发消息、付款、删除、个人信息等内容。
 - **子任务**：一个任务里互不相关的几件事（查几份文档、比较几个选项），Agent 可以分给子任务同时做（每次最多 4 个，同时 3 个），再汇总结果。子任务只能查看文件、知识库、记忆和网页，不能改文件、运行命令或操作手机；每个子任务有自己的对话，在归档里可以打开查看。
 - **单个任务上限**：在「模型与思考」里给每个任务设费用和 Token 上限，连同它分出的子任务一起计算，到了就停下并说明是哪一项；「Token 与费用」按对话、摘要压缩和子任务分开统计。发送前，输入框下方按最近的任务估算这条消息大约要花多少。
 - **对话分叉**：从任意一条消息分叉出新对话。从你的消息分叉时，新对话保留这条之前的内容，这条消息放回输入框改写；从回复分叉时保留到这条回复为止。原对话不变，新对话里 AI 记得之前的内容，两个对话共用工作区里的文件。

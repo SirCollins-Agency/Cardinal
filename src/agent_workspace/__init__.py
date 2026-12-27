@@ -1,3 +1,3 @@
 """Local-first desktop and CLI agent workspace."""
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"

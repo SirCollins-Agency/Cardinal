@@ -3464,7 +3464,11 @@ class AgentRunner:
             "the user explicitly asks to remember, update, or forget. Follow requested "
             "deliverables and output formats over default brevity. Include requested "
             "full code or single-file content in the final answer, not just a filename, "
-            "link, or summary. Never ask to provide content already requested."
+            "link, or summary. Never ask to provide content already requested. "
+            "Communicate in English by default, or in the language the user asks for or "
+            "clearly prefers (including the language they write in), in replies, progress "
+            "notes, questions, plans, and summaries. Keep code, commands, file names and "
+            "literal file content unchanged."
         )
         mode_text = {
             Mode.CODING: (

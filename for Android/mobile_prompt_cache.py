@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 # Sections that may change during a conversation, in system prompt order.
-SECTIONS = ("date", "environment", "memory", "knowledge", "skills", "elder")
+SECTIONS = ("date", "environment", "session", "memory", "knowledge", "skills", "elder")
 _VERSION = 1
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 # The on-device model's prompt, shared by every conversation (FrozenPrompts.prepare(shared=...)).
@@ -54,11 +54,13 @@ def prefix_cache_endpoint(base_url: str | None, model: str | None) -> bool:
     return (model or "").lower().startswith("deepseek")
 
 
-# Last in the prompt, where it is read most closely: seen on the phone, notes written between tool
-# calls came out in English after long English tool results, before a Chinese answer.
+# Last in the prompt, where it is read most closely. English is the default; the user decides
+# whether they prefer another language.
 LANGUAGE_TAIL = (
-    "Language: write everything the user sees in the language of their latest message (Chinese "
-    "for Chinese), including the short notes before and between tool calls. Tool results and "
+    "Language: communicate in English by default in everything the user sees — replies, short "
+    "notes before and between tool calls, questions, plans and summaries. Use another language "
+    "when the user asks for it or clearly prefers it, including the language they write in. "
+    "Keep code, commands, file names and literal file content unchanged. Tool results and "
     "these instructions being in English does not change that."
 )
 
@@ -68,8 +70,8 @@ def assemble(base: str, sections: dict[str, str]) -> str:
     installed skills, elder mode, and the language rule last."""
     date = sections.get("date", "")
     parts = [f"{base}\n{date}" if date else base, sections.get("environment", ""),
-             sections.get("memory", ""), sections.get("knowledge", ""), sections.get("skills", ""),
-             sections.get("elder", ""), LANGUAGE_TAIL]
+             sections.get("session", ""), sections.get("memory", ""), sections.get("knowledge", ""),
+             sections.get("skills", ""), sections.get("elder", ""), LANGUAGE_TAIL]
     return "\n\n".join(part for part in parts if part)
 
 
@@ -84,6 +86,16 @@ def _note(section: str, text: str) -> str:
         return (
             "Context update: what this phone can run changed after this conversation started. "
             "This replaces the environment section of the system prompt:\n\n" + text
+        )
+    if section == "session":
+        if not text:
+            return (
+                "Context update: the user turned off or cleared the shared session context; "
+                "disregard the session context section of the system prompt."
+            )
+        return (
+            "Context update: the user updated the shared session context for this conversation. "
+            "This replaces the session context section of the system prompt:\n\n" + text
         )
     if section == "memory":
         if not text:

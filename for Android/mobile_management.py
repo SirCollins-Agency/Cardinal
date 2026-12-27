@@ -1337,13 +1337,30 @@ class MobileManagement:
                                                   payload.get("subtitle", ""), payload.get("frames"))
             except ValueError as error:
                 return 400, {"error": str(error)}
-        if path in ("/mobile/session-meta/tags", "/mobile/session-meta/pin"):
+        if path in (
+            "/mobile/session-meta/tags",
+            "/mobile/session-meta/pin",
+            "/mobile/session-meta/context",
+            "/mobile/session-meta/context/clear",
+        ):
             import mobile_session_meta
 
             try:
                 if path.endswith("/tags"):
                     return 200, mobile_session_meta.set_tags(payload.get("session_id"), payload.get("tags"))
-                return 200, mobile_session_meta.set_pinned(payload.get("session_id"), payload.get("pinned"))
+                if path.endswith("/pin"):
+                    return 200, mobile_session_meta.set_pinned(payload.get("session_id"), payload.get("pinned"))
+                if path.endswith("/clear"):
+                    return 200, mobile_session_meta.clear_context(payload.get("session_id"))
+                context = payload.get("context")
+                values = context if isinstance(context, dict) else payload
+                return 200, mobile_session_meta.set_context(
+                    payload.get("session_id"),
+                    consent=values.get("consent", False),
+                    charter=values.get("charter", ""),
+                    brief=values.get("brief", ""),
+                    outcome=values.get("outcome", ""),
+                )
             except ValueError as error:
                 return 400, {"error": str(error)}
         if path == "/mobile/model-roles":
@@ -1834,12 +1851,19 @@ class MobileManagement:
                 )
             except Exception:
                 pass
+            providers = [
+                {**item, "api_key_ref": None}
+                if item["id"] == provider_id and item.get("api_key_ref")
+                else item
+                for item in config["providers"]
+            ]
+            updated = await asyncio.to_thread(store.save, {**config, "providers": providers})
             receipt = await asyncio.to_thread(
                 graph.record_audit, "fabric", "provider_key_deleted",
                 {"provider_id": provider_id}, session_id="fabric",
             )
             return 200, {
-                "provider_id": provider_id, "stored": False, "config": config,
+                "provider_id": provider_id, "stored": False, "config": updated,
                 "audit": {"seq": receipt["seq"], "hash": receipt["hash"]},
             }
         if path == "/mobile/fabric/openai/chat":

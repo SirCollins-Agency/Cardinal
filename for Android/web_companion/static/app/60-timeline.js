@@ -918,6 +918,7 @@
       artifacts: taskArtifacts(snapshot.artifacts), artifacts_truncated: snapshot.artifacts_truncated === true,
       artifacts_error: snapshot.artifacts_error || null,
       resolvedApprovals: new Set(), stopping: false, watching: false, messageFinal: false,
+      planMode: snapshot.plan_mode === true, answerMode: snapshot.answer_mode === true,
     };
   }
 
@@ -950,6 +951,7 @@
       task.card = appendMessageCard("assistant", "Agent", t("正在执行..."));
       if (task.onDevice) markOnDevice(task.card);
     }
+    markTaskMode(task.card, task);
     const body = task.card.querySelector(".message-body");
     const text = task.text || (task.done ? t("执行完成") : t("正在执行..."));
     // Diagrams are drawn once the reply is complete, not on every streamed chunk.

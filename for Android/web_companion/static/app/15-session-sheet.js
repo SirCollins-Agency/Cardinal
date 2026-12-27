@@ -1,14 +1,20 @@
 
   // ---- Conversation actions (2.0): pin, tags, export, archive -------------------------------
   // Pins and tags live on the engine (session-meta); the drawer groups and filters by them.
-  let sessionMeta = { tags: {}, pinned: [] };
+  let sessionMeta = { tags: {}, pinned: [], context: {} };
   let drawerTag = "";
   let sheetSession = null;
+
+  function setSessionMeta(value) {
+    sessionMeta = { tags: value?.tags || {}, pinned: value?.pinned || [], context: value?.context || {} };
+    if (typeof renderContextReceipt === "function") renderContextReceipt();
+    if (typeof updateContextSheetSummary === "function" && !$("contextSheet").hidden) updateContextSheetSummary();
+  }
 
   async function loadSessionMeta() {
     try {
       const value = await apiJson("/mobile/session-meta");
-      sessionMeta = { tags: value.tags || {}, pinned: value.pinned || [] };
+      setSessionMeta(value);
     } catch { /* The drawer still lists conversations without pins and tags. */ }
     if (!disposed) renderDrawer();
   }
@@ -54,6 +60,7 @@
     const actions = [
       sheetButton("pin", pinned ? t("取消置顶") : t("置顶"), () => void pinSession(session, !pinned)),
       sheetButton("list-checks", t("标签"), () => showTagEditor(session)),
+      sheetButton("crosshair", t("上下文与执行"), () => { const target = session; closeSessionSheet(); openContextSheet(target.id); }),
       sheetButton("file-text", t("导出为 Markdown"), (event) => void exportSession(session, "md", event.currentTarget)),
       sheetButton("download", t("导出为 PDF"), (event) => void exportSession(session, "pdf", event.currentTarget)),
       sheetButton("image-plus", t("导出为长图"), (event) => void exportSession(session, "image", event.currentTarget)),
@@ -75,7 +82,7 @@
   async function pinSession(session, pinned) {
     try {
       const value = await apiJson("/mobile/session-meta/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: session.id, pinned }) });
-      sessionMeta = { tags: value.tags || {}, pinned: value.pinned || [] };
+      setSessionMeta(value);
       closeSessionSheet();
       renderDrawer();
     } catch (error) { $("sessionSheetStatus").textContent = error.message; }
@@ -99,7 +106,7 @@
       render();
       try {
         const value = await apiJson("/mobile/session-meta/tags", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: session.id, tags: [...chosen] }) });
-        sessionMeta = { tags: value.tags || {}, pinned: value.pinned || [] };
+        setSessionMeta(value);
         $("sessionSheetStatus").textContent = "";
         renderDrawer();
       } catch (error) { $("sessionSheetStatus").textContent = error.message; }

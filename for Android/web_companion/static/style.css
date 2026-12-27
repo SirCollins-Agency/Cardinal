@@ -560,6 +560,24 @@ strong { font-weight: 600; }
 .mode-chip[data-mode="yolo"] svg { color: var(--warning); }
 .mode-chip[data-mode="full_access"] { border-color: transparent; background: var(--danger-soft); }
 .mode-chip[data-mode="full_access"] svg { color: var(--danger); }
+/* Answer / Plan / Act: one compact segmented control, always naming the three modes. */
+.exec-mode-control {
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; height: 32px; padding: 2px;
+  border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent;
+}
+.exec-mode {
+  display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 7px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--text-3); font: inherit; font-size: 11.5px; font-weight: 550; white-space: nowrap;
+}
+.exec-mode svg { width: 13px; height: 13px; color: currentColor; }
+.exec-mode[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-soft-text); }
+.exec-mode[data-mode="answer"][aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
+.exec-mode[data-mode="act"][aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-soft-text); }
+.exec-mode:disabled { opacity: .5; }
+.context-chip { max-width: 138px; }
+.context-chip[data-consent="true"] { border-color: transparent; background: var(--accent-soft); color: var(--accent-soft-text); }
+.context-chip[data-consent="true"] svg { color: var(--accent-soft-text); }
+.context-chip > #contextReceiptLabel { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .send-button, .stop-button {
   display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 40px; height: 40px;
   padding: 0; border: 0; border-radius: 50%; transition: transform .1s, background-color .15s, opacity .15s;
@@ -784,6 +802,14 @@ strong { font-weight: 600; }
 .model-option[aria-selected="true"] { background: var(--accent-soft); }
 .model-option[aria-selected="true"] strong { color: var(--accent-soft-text); }
 .model-option:disabled { opacity: .5; }
+.model-picker-heading { margin: 6px 8px 2px; color: var(--text-3); font-size: 11.5px; font-weight: 650; }
+.model-picker-heading:first-child { margin-top: 0; }
+.model-picker-hint { margin: 2px 8px 6px; color: var(--text-3); font-size: 11.5px; line-height: 1.5; }
+.model-picker-hint[data-tone="warn"] { color: var(--danger); }
+.model-option-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.model-option-badges > span { padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 10.5px; line-height: 18px; }
+.model-option-badges > span[data-tone="good"] { background: var(--accent-soft); color: var(--accent-soft-text); }
+.model-option-badges > span[data-tone="warn"] { background: var(--warning-soft); color: var(--warning); }
 #btnModelSheetMore { flex: 0 0 auto; }
 .model-sheet-profiles { display: flex; gap: 8px; margin: 0 -18px; padding: 2px 18px 4px; overflow-x: auto; scrollbar-width: none; touch-action: auto; }
 .model-sheet-profiles::-webkit-scrollbar { display: none; }
@@ -1217,6 +1243,27 @@ button.diff-line:focus-visible { outline: none; box-shadow: inset var(--focus-ri
 
 /* Local models */
 .local-model-card { display: grid; gap: 10px; }
+.model-hub-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.model-hub-search {
+  display: flex; flex: 1 1 180px; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+}
+.model-hub-search svg { flex: 0 0 16px; width: 16px; height: 16px; color: var(--text-3); }
+.model-hub-search input { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; }
+.model-hub-controls select { flex: 0 1 150px; min-height: 42px; }
+.model-hub-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.model-hub-summary:empty { display: none; }
+.model-hub-stat { padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 11.5px; }
+.model-hub-section { margin-top: 12px; }
+.model-hub-heading { display: block; margin: 8px 2px 0; color: var(--text-2); font-size: 12.5px; font-weight: 650; }
+.model-hub-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.model-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 11px; line-height: 1.4; }
+.model-badge[data-tone="good"] { background: var(--accent-soft); color: var(--accent-soft-text); }
+.model-badge[data-tone="warn"] { background: var(--warning-soft); color: var(--warning); }
+.model-badge[data-tone="muted"] { color: var(--text-3); }
+.model-hub-fit { color: var(--text-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.model-hub-fit[data-tone="warn"] { color: var(--warning); }
+.model-hub-download { padding: 8px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-soft-text); font-size: 12.5px; line-height: 1.55; }
 .local-model-card progress, .import-row-body progress {
   width: 100%; height: 6px; overflow: hidden; border: 0; border-radius: var(--radius-pill); background: var(--surface-3); accent-color: var(--accent);
 }
@@ -1978,14 +2025,24 @@ body, #mobileHeader, #modelBar, .composer, .menu-group, .sheet-header, .message-
 .repeat-when label { margin: 0; }
 .repeat-panel .repeat-phone { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
 /* Plan mode: an icon chip that says 计划 while on; the approval under a finished plan. */
-.plan-chip { width: 32px; padding: 0; justify-content: center; }
-.plan-chip svg { width: 16px; height: 16px; }
-.plan-chip .plan-chip-label { display: none; }
-.plan-chip.active { width: auto; padding: 0 10px; }
-.plan-chip.active { border-color: transparent; background: var(--accent-soft); color: var(--accent-soft-text); }
-.plan-chip.active .plan-chip-label { display: inline; }
 .plan-approve { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; min-height: 40px; padding: 0 18px; border-radius: 999px; }
 .plan-approve svg { width: 16px; height: 16px; }
+.task-mode-badge {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-soft-text); font-size: 11px; font-weight: 550; vertical-align: middle;
+}
+.task-mode-badge[data-mode="answer"] { background: var(--surface-2); color: var(--text-2); }
+/* Context receipt editor (same action sheet, fields in one column). */
+.context-panel { display: grid; gap: 4px; }
+.context-editor { display: grid; gap: 10px; margin: 4px 8px 0; }
+.context-editor > label:not(.toggle-row) { display: grid; gap: 4px; margin: 0; color: var(--text-2); font-size: 12.5px; }
+.context-editor textarea {
+  min-width: 0; min-height: 76px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; line-height: 1.5; resize: vertical;
+}
+.context-editor .toggle-row { margin: 0; background: var(--surface-2); }
+.context-editor .page-toolbar { margin-top: 2px; }
+.context-editor .setting-hint { margin: 0; }
 /* A note between steps needs no copy/share row; the reply that ends the turn keeps it. (Older
    WebViews without :has() simply keep every row.) */
 .message-card.assistant:has(+ .message-card.tool, + .message-card.assistant) > .card-action-bar { display: none; }
@@ -2251,8 +2308,8 @@ body.elder-mode #appShell { display: none; }
 /* On, it says 专家团 while there is room (see .composer-chips). */
 .team-chip.active { width: auto; padding: 0 10px; border-color: transparent; background: var(--accent-soft); color: var(--accent-soft-text); }
 .team-chip.active .team-chip-label { display: inline; }
-.composer-toolbar[data-compact="true"] :is(.plan-chip, .team-chip).active { width: 32px; padding: 0; }
-.composer-toolbar[data-compact="true"] .active > :is(.plan-chip-label, .team-chip-label) { display: none; }
+.composer-toolbar[data-compact="true"] .team-chip.active { width: 32px; padding: 0; }
+.composer-toolbar[data-compact="true"] .team-chip.active > .team-chip-label { display: none; }
 .team-swatch { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; background: var(--swatch, var(--accent)); }
 .team-members { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .team-member { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); font-size: 13px; }

@@ -5,7 +5,8 @@ Each expert has names and a one-line summary in the app's four languages (the wi
 them; ``desktop/.../team/expert-catalog.ts`` is generated from here), a scope line the team's
 lead chooses by, and a brief: what the expert covers, the method a practitioner of the field
 would follow, what they check before answering, and what they deliver. Briefs are written for
-the model, in English; the expert answers in the user's language.
+the model, in English; the expert answers in English by default or in the language the user
+asks for or clearly prefers.
 """
 
 from __future__ import annotations
@@ -1359,7 +1360,8 @@ WORKING_RULES = (
 # Read last, after the expert's part, so a goal that asks for detail does not turn the reply into
 # a full report.
 REPLY_RULE = (
-    "Reply to the lead in the user's language, conclusion first: the findings and figures your "
+    "Reply to the lead in English by default, or in the language the user asks for or clearly "
+    "prefers (including the language they write in), conclusion first: the findings and figures your "
     "part asks for, in at most about 500 words (about 800 characters in Chinese or Japanese). "
     "Tables, derivations and code count toward that; "
     "if a long table or program is part of the deliverable, write it to a file and name the file."

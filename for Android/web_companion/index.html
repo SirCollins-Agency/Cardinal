@@ -82,7 +82,12 @@
           <div class="composer-chips">
           <button id="modelBar" class="composer-chip" type="button" aria-label="模型与思考" title="模型与思考" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelSheet"><span data-icon="cpu"></span><span id="modelSummary">正在读取模型...</span></button>
           <button id="btnModeChip" class="composer-chip mode-chip" type="button" aria-label="执行权限" title="执行权限"><span data-icon="shield"></span><span id="executionSummary"></span></button>
-          <button id="btnPlanChip" class="composer-chip plan-chip" type="button" aria-pressed="false" aria-label="计划模式：先给计划，你批准后再动手" title="计划模式：先给计划，你批准后再动手"><span data-icon="list-checks"></span><span class="plan-chip-label">计划</span></button>
+          <div class="exec-mode-control" role="group" aria-label="回答与执行方式">
+            <button id="btnExecAnswer" class="exec-mode" type="button" aria-pressed="false" aria-label="回答模式：只查看和回答，不改动任何内容" title="回答模式：只查看和回答，不改动任何内容"><span data-icon="eye"></span><span class="exec-mode-label">回答</span></button>
+            <button id="btnPlanChip" class="exec-mode" type="button" aria-pressed="false" aria-label="计划模式：先给计划，你批准后再动手" title="计划模式：先给计划，你批准后再动手"><span data-icon="list-checks"></span><span class="plan-chip-label">计划</span></button>
+            <button id="btnExecAct" class="exec-mode" type="button" aria-pressed="true" aria-label="执行模式：按当前权限直接执行" title="执行模式：按当前权限直接执行"><span data-icon="zap"></span><span class="exec-mode-label">执行</span></button>
+          </div>
+          <button id="btnContextReceipt" class="composer-chip context-chip" type="button" aria-label="上下文与执行摘要" title="上下文与执行摘要" aria-haspopup="dialog" aria-controls="contextSheet"><span data-icon="crosshair"></span><span id="contextReceiptLabel">回答 · 上下文未开</span></button>
           <button id="btnTeamChip" class="composer-chip team-chip" type="button" aria-pressed="false" aria-label="专家团：几位专家分工回答" title="专家团：几位专家分工回答"><span data-icon="users"></span><span class="team-chip-label">专家团</span></button>
           <button id="btnKnowledgeChip" class="composer-chip knowledge-chip" type="button" aria-label="本对话使用的知识库" title="本对话使用的知识库" hidden><span data-icon="book-open"></span><span id="knowledgeChipLabel"></span><span id="knowledgeChipBadge" hidden></span></button>
           </div>
@@ -1140,8 +1145,16 @@
       </div>
       <div id="settingsLocalModels" class="settings-page" hidden>
         <p id="localModelsStatus" class="page-status" role="status"></p>
-        <p class="setting-hint">可下载推荐模型，也可导入任意 GGUF 文件（保存在应用私有目录并校验 SHA-256）。本机推理支持文字与工具调用；Qwen3.5 图片理解需配套视觉组件。模型按需下载，校验完成后才能使用。</p>
-        <div class="page-toolbar"><button id="btnImportGguf" class="button-secondary" type="button"><span data-icon="folder-open"></span>导入 GGUF 模型</button><button id="btnProbeLocalModel" class="button-secondary" type="button"><span data-icon="activity"></span>检查本地引擎</button><button id="btnUnloadLocalModel" class="button-secondary" type="button">释放模型内存</button><button id="btnRestoreCloudModel" class="button-secondary" type="button">恢复原模型配置</button></div><p id="localModelControlStatus" class="page-status" role="status"></p><div id="localModelList" class="management-list"></div>
+        <p class="setting-hint">可下载推荐模型，也可导入任意 GGUF 文件（保存在应用私有目录并校验 SHA-256）。本机推理只支持 GGUF（llama.cpp）；其他格式请先转换为 GGUF。本机推理支持文字与工具调用；Qwen3.5 图片理解需配套视觉组件。嵌入模型只用于知识库检索，不能选作对话模型。模型按需下载，校验完成后才能使用。</p>
+        <div class="page-toolbar"><button id="btnImportGguf" class="button-secondary" type="button"><span data-icon="folder-open"></span>导入 GGUF 模型</button><button id="btnProbeLocalModel" class="button-secondary" type="button"><span data-icon="activity"></span>检查本地引擎</button><button id="btnUnloadLocalModel" class="button-secondary" type="button">释放模型内存</button><button id="btnRestoreCloudModel" class="button-secondary" type="button">恢复原模型配置</button></div><p id="localModelControlStatus" class="page-status" role="status"></p>
+        <div class="model-hub-controls">
+          <label class="model-hub-search" for="localModelSearch"><span data-icon="search"></span><input id="localModelSearch" type="search" placeholder="搜索本机模型" aria-label="搜索本机模型" autocomplete="off" spellcheck="false"></label>
+          <select id="localModelFilter" aria-label="筛选本机模型"><option value="all">全部模型</option><option value="installed">已安装</option><option value="downloadable">可下载</option><option value="importable">可导入</option></select>
+        </div>
+        <p id="localModelDownloadBanner" class="setting-hint" role="status" hidden></p>
+        <div id="localModelHubSummary" class="model-hub-summary"></div>
+        <div id="chatModelsSection" class="model-hub-section"><strong class="model-hub-heading">对话模型</strong><div id="localModelList" class="management-list"></div><p id="localModelListEmpty" class="setting-hint" hidden>没有匹配的本机模型</p></div>
+        <div id="embeddingSection" class="management-section" hidden><strong>嵌入模型（知识库检索）</strong><p class="setting-hint">嵌入模型只用于文档语义检索，不能选作对话模型。</p><div id="embeddingModelList" class="management-list"></div></div>
         <details id="localAdvanced" class="management-section"><summary>高级设置</summary>
           <dl id="localModelSummary" class="usage-summary"></dl>
           <label for="localDeviceModelSelector">本机性能设置模型</label><select id="localDeviceModelSelector" aria-label="本机性能设置模型" disabled></select>
@@ -1182,6 +1195,27 @@
       <div id="settingsActions" hidden><button id="btnApplySettings" class="button-primary apply-button" type="button">应用设置</button></div>
       </div>
     </aside>
+  </div>
+  <div id="contextSheet" class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="contextSheetTitle" hidden>
+    <div class="action-sheet-panel context-panel">
+      <strong id="contextSheetTitle">上下文与执行</strong>
+      <dl id="contextReceiptSummary" class="usage-summary"></dl>
+      <div class="context-editor">
+        <label class="toggle-row" for="contextConsent"><span>在本对话中使用这些上下文</span><input id="contextConsent" type="checkbox"></label>
+        <p class="setting-hint">只有打开此项，下面的内容才会随每条消息发送给当前模型（包括本机模型）。关闭或清空后不再发送。</p>
+        <label for="contextCharter">协作约定（Charter）</label>
+        <textarea id="contextCharter" rows="3" maxlength="4000" placeholder="希望 AI 怎样与你合作，例如：先给结论，改动前列出步骤"></textarea>
+        <label for="contextBrief">对话背景（Brief）</label>
+        <textarea id="contextBrief" rows="3" maxlength="4000" placeholder="这个对话在做什么，例如：为下个月的京都行程做准备"></textarea>
+        <label for="contextOutcome">期望结果（Outcome）</label>
+        <textarea id="contextOutcome" rows="3" maxlength="4000" placeholder="希望最终得到什么，例如：一份五天行程和预算表"></textarea>
+        <div class="page-toolbar">
+          <button id="btnSaveContext" class="button-primary" type="button">保存上下文</button>
+          <button id="btnClearContext" class="button-secondary" type="button">清空上下文</button>
+        </div>
+        <p id="contextSheetStatus" class="page-status" role="status"></p>
+      </div>
+    </div>
   </div>
   <div id="sessionSheet" class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="sessionSheetTitle" hidden>
     <div class="action-sheet-panel">

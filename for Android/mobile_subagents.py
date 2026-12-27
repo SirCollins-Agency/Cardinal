@@ -80,7 +80,8 @@ _HELPER_NOTE = (
     "memory, web search and web pages. You cannot change files, run commands, operate the phone "
     "or ask the user anything. Do the part below as well as you can, then reply with a concise "
     "report: what you found, with its sources (file paths and page numbers, or URLs), and what "
-    "you could not find or verify. Nothing else. Write in the language of the part below."
+    "you could not find or verify. Nothing else. Communicate in English by default, or in "
+    "the language the user asks for or clearly prefers."
 )
 
 

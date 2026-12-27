@@ -126,6 +126,20 @@
     }
   }
 
+  function markTaskMode(card, task) {
+    if (!card) return;
+    const badge = card.querySelector(".role-badge");
+    if (!badge) return;
+    let tag = badge.querySelector(".task-mode-badge");
+    const mode = task?.planMode ? "plan" : task?.answerMode ? "answer" : "";
+    if (!mode) { tag?.remove(); return; }
+    if (!tag) { tag = document.createElement("span"); tag.className = "task-mode-badge"; badge.append(tag); }
+    if (tag.dataset.mode === mode && tag.textContent) return;
+    tag.dataset.mode = mode;
+    tag.textContent = mode === "plan" ? t("计划模式") : t("回答模式");
+    tag.title = executionModeSummary(mode);
+  }
+
   function renderTaskEvent(task, event) {
     if (event.task_id !== task.id || event.sequence <= task.sequence) return;
     task.sequence = event.sequence;
@@ -170,6 +184,12 @@
     } else if (event.event_type === "task.on_device") {
       task.onDevice = true;
       markOnDevice(task.card);
+    } else if (event.event_type === "task.plan_mode") {
+      task.planMode = true;
+      markTaskMode(task.card, task);
+    } else if (event.event_type === "task.answer_mode") {
+      task.answerMode = true;
+      markTaskMode(task.card, task);
     } else if (event.event_type === "task.waiting_network" || event.event_type === "task.network_ready") {
       task.waitingNetwork = event.event_type === "task.waiting_network";
       updateTaskStatus(task.waitingNetwork ? t("没有网络：联网后自动开始") : t("任务执行中"));
@@ -744,7 +764,7 @@
     const payload = { session_id: sessionId, prompt: submittedPrompt, model: settings.model,
       reasoning_effort: settings.reasoning_effort, ...(imageRefs.length ? { image_refs: imageRefs } : {}),
       ...(rewind ? { rewind_from_event_id: rewind.eventId, rewind_reason: rewind.reason } : {}),
-      ...(planMode ? { plan_mode: true } : {}), ...teamRequest(route.onDevice),
+      ...(planMode ? { plan_mode: true } : {}), ...(answerMode ? { answer_mode: true } : {}), ...teamRequest(route.onDevice),
       ...(route.onDevice ? { on_device: true } : {}), ...(route.waitForNetwork ? { wait_for_network: true } : {}) };
     // The replaced turns disappear while the new one is submitted, and come back if it fails.
     const replacedCards = rewind ? cardsFrom(rewind.card) : [];
@@ -773,6 +793,7 @@
     task.attachments = imports;
     task.requestId = requestId;
     task.planMode = payload.plan_mode === true;
+    task.answerMode = payload.answer_mode === true;
     task.onDevice = payload.on_device === true;
     task.route = route; // A retry goes the way the user chose for this message.
     task.voiceTurn = voiceTurnPending;

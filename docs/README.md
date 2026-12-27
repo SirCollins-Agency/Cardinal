@@ -1,10 +1,11 @@
 # Cardinal documentation
 
-Cardinal 2.2.0 (`com.origin.cardinal`) is a branded, signed Android universal adaptive agent built
+Cardinal 2.3.0 (`com.origin.cardinal`) is a branded, signed Android universal adaptive agent built
 on the mature Agent Workspace for Android 2.9.0 runtime (Apache-2.0). It adds the Cardinal
 Intelligence Fabric, a packaged Rust core, arbitrary GGUF support, context-budget recovery that
 avoids terminal context errors, English-first localization with fallbacks, MCP/UTCP extension
-inventory with explicit consent, and verified graph/thread integrity.
+inventory with explicit consent, verified graph/thread integrity, a unified Models Hub and
+picker, consent-based per-session Charter/Brief/Outcome context, and Answer/Plan/Act modes.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — component map, data flow, runtime boundaries.
 - [INTELLIGENCE_FABRIC.md](INTELLIGENCE_FABRIC.md) — model registry, explainable routing and
@@ -21,7 +22,7 @@ inventory with explicit consent, and verified graph/thread integrity.
 - [adr/](adr/) — Architecture Decision Records, including TypeScript and the WASM Component Model
   assessment.
 - [../schemas/cardinal.cddl](../schemas/cardinal.cddl) — CDDL schema for internal CBOR records.
-- [../CHANGELOG.md](../CHANGELOG.md) — Cardinal 2.2.0 and inherited upstream history.
+- [../CHANGELOG.md](../CHANGELOG.md) — Cardinal 2.3.0 and inherited upstream history.
 
 ## Verification honesty
 

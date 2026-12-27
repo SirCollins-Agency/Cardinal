@@ -26,27 +26,32 @@ TIMEOUT_SECONDS = 120
 
 _INSTRUCTIONS = {
     "polish": (
-        "Polish the text: fix errors, make it clear and fluent, keep its meaning, language, "
-        "facts, names, numbers and length about the same."
+        "Polish the text: fix errors, make it clear and fluent, keep its meaning, facts, "
+        "names, numbers and length about the same."
     ),
     "translate": (
-        "Translate the text. Chinese text goes into natural English; any other language into "
-        "natural Simplified Chinese. Keep names, numbers, units and formatting; no translationese."
+        "Translate the text into the target language the user asks for; if none is specified, "
+        "translate it into natural English. Keep names, numbers, units and formatting; no "
+        "translationese."
     ),
     "summarize": (
-        "Summarize the text in its own language: one sentence with the main point, then at most "
-        "five short points with the facts, numbers, decisions and deadlines it contains."
+        "Summarize the text: one sentence with the main point, then at most five short points "
+        "with the facts, numbers, decisions and deadlines it contains."
     ),
     "official": (
-        "Rewrite the text in the register of a Chinese official document (公文): formal, "
-        "accurate and concise, no colloquial words or exaggeration, numbered levels 一、（一）1. "
-        "where the content has parts. Keep every fact; add none."
+        "Rewrite the text in the register of a formal official document: formal, accurate and "
+        "concise, no colloquial words or exaggeration, numbered levels where the content has "
+        "parts. Keep every fact; add none."
     ),
     "reply": (
-        "Write a short, polite reply to this message in its language: answer what it asks, "
-        "and leave [placeholders] for facts, dates or commitments the user must decide."
+        "Write a short, polite reply to this message: answer what it asks, and leave "
+        "[placeholders] for facts, dates or commitments the user must decide."
     ),
 }
+_LANGUAGE_NOTE = (
+    " Use English by default. Use another language only when the user asks for it or clearly "
+    "prefers it (including a language preference stated in the text)."
+)
 ACTIONS = frozenset(_INSTRUCTIONS)
 
 
@@ -64,6 +69,7 @@ def run_text_action(config: ProviderConfig, action: str, text: str) -> str:
             ChatMessage(
                 role=Role.SYSTEM,
                 content=_INSTRUCTIONS[action]
+                + _LANGUAGE_NOTE
                 + " Return only the result, with no preface, explanation or quotation marks.",
             ),
             ChatMessage(role=Role.USER, content=text.strip()[:MAX_TEXT]),

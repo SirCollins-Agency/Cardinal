@@ -182,8 +182,39 @@ class GraphTests(unittest.TestCase):
         )
         self.assertEqual(len(self.store.query("temporary", now_ms=5000)), 1)
         self.assertEqual(len(self.store.query("temporary", now_ms=20000)), 0)
+        # A non-expiring edge to an expiring node must not survive the prune as a dangling edge.
+        self.store.add_edge(
+            src=self.a["node_id"], dst=expiring["node_id"], kind="cites", ts_ms=2000,
+        )
         self.store.prune_expired(now_ms=12000)
         self.assertIsNone(self.store.get_node(expiring["node_id"]))
+        self.assertEqual([edge["edge_id"] for edge in self.store.edges()], [self.edge["edge_id"]])
+        stats = self.store.stats()
+        rebuilt = self.store.rebuild_projection()
+        self.assertEqual(
+            (rebuilt["nodes_after"], rebuilt["edges_after"]),
+            (stats["nodes"], stats["edges"]),
+        )
+        self.assertTrue(self.store.verify_chain()["ok"])
+
+    def test_prune_removes_expired_edge_and_forget_accepts_expired_node(self):
+        stale = self.store.add_node(
+            kind="fact", label="stale fact", taint="user", ttl_s=5, ts_ms=1000,
+        )
+        self.store.add_edge(
+            src=stale["node_id"], dst=self.a["node_id"], kind="mentions",
+            ttl_s=5, ts_ms=1000,
+        )
+        self.assertEqual(len(self.store.edges(node_id=stale["node_id"], include_expired=True)), 1)
+        self.store.prune_expired(now_ms=10000)
+        self.assertEqual(self.store.edges(node_id=stale["node_id"], include_expired=True), [])
+        expired = self.store.add_node(
+            kind="fact", label="left until forgotten", taint="user", ttl_s=5, ts_ms=1000,
+        )
+        self.assertIsNone(self.store.get_node(expired["node_id"], now_ms=20000))
+        receipt = self.store.forget(expired["node_id"])
+        self.assertEqual(receipt["kind"], "graph.node.forget")
+        self.assertIsNone(self.store.get_node(expired["node_id"], include_expired=True))
         self.assertTrue(self.store.verify_chain()["ok"])
 
     def test_blobs_and_thread_export_import(self):
@@ -741,6 +772,52 @@ class FabricSecurityRegressionTests(unittest.TestCase):
         self.assertFalse(self.endpoint_accepts("cloud", padded, True))
         self.assertFalse(self.endpoint_accepts("lan", padded, False))
 
+    def test_provider_validation_rejects_coercions(self):
+        base = {
+            "id": "lan-one", "kind": "ollama", "lane": "lan",
+            "endpoint": "http://192.168.1.20:11434/v1", "models": ["qwen3:4b"],
+        }
+        normalized = fabric.normalize_provider({
+            **base,
+            "name": "  Lab box  ",
+            "enabled": False,
+            "discovered": True,
+            "context_window": 32768,
+        })
+        self.assertEqual(normalized["name"], "Lab box")
+        self.assertFalse(normalized["enabled"])
+        self.assertTrue(normalized["discovered"])
+        self.assertEqual(normalized["context_window"], 32768)
+        for change in (
+            {"models": "qwen3:4b"},
+            {"models": [123]},
+            {"enabled": "yes"},
+            {"enabled": 1},
+            {"discovered": 1},
+            {"discovered": "true"},
+            {"name": 123},
+            {"name": " "},
+            {"name": "x" * 81},
+            {"name": "line\nbreak"},
+            {"context_window": "8192"},
+            {"context_window": 8192.0},
+            {"context_window": True},
+            {"context_window": 0},
+            {"context_window": -1},
+            {"capabilities": ["tools", {"bad": 1}]},
+            {"kind": ["ollama"]},
+            {"lane": ["lan"]},
+        ):
+            with self.subTest(change=change):
+                with self.assertRaises(fabric.FabricError):
+                    fabric.normalize_provider({**base, **change})
+        with self.assertRaises(fabric.FabricError):
+            fabric.normalize_config({"loopback_openai": {"enabled": "no"}})
+        with self.assertRaises(fabric.FabricError):
+            fabric.normalize_config({"loopback_openai": "off"})
+        with self.assertRaises(fabric.FabricError):
+            fabric.normalize_config({"privacy_mode": ["local_only"]})
+
     def test_openai_chat_tools_never_route_to_no_tools_provider(self):
         cfg = self.config(privacy_mode="allow_lan", providers=[
             {"id": "ollama-lan", "kind": "ollama", "lane": "lan",
@@ -812,7 +889,7 @@ class BenchTests(unittest.TestCase):
     def test_report_is_honest_and_verifiable(self):
         report = bench.collect(iterations=40, graph_nodes=12)
         self.assertEqual(report["report_version"], bench.REPORT_VERSION)
-        self.assertEqual(report["product_version"], "2.2.0")
+        self.assertEqual(report["product_version"], "2.3.0")
         host = report["evidence"]["host"]
         self.assertIn("not an Android device", host["cbor"]["evidence_class"])
         self.assertTrue(host["graph"]["chain_ok"])

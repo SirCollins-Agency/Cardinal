@@ -9,6 +9,7 @@ import importlib.abc
 import importlib.machinery
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -16,6 +17,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ANDROID_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = ANDROID_DIR.parent
@@ -393,6 +395,58 @@ class GatewayBoundaryTests(unittest.TestCase):
         self.assertEqual(body["error"]["code"], "capability_missing")
         self.assertIn("tools", body["cardinal"]["decision"]["constraints"]["requires"])
 
+    def test_fabric_key_delete_clears_provider_reference(self):
+        h = self.start(
+            fabric.normalize_config(
+                {
+                    "privacy_mode": "allow_cloud",
+                    "providers": [{
+                        "id": "cloud-api", "kind": "openai-compatible", "lane": "cloud",
+                        "endpoint": "https://api.example.test/v1", "models": ["large-model"],
+                        "capabilities": ["tools"],
+                    }],
+                }
+            )
+        )
+
+        class Credentials:
+            def __init__(self):
+                self.values = {}
+
+            def set(self, key, value):
+                self.values[key] = value
+
+            def get(self, key):
+                return self.values.get(key)
+
+            def delete(self, key):
+                self.values.pop(key, None)
+
+        credentials = Credentials()
+        h.management._fabric_credentials = lambda: credentials
+        writer_approver = self.issue(h, "write", "approval")
+        status, body = h.request(
+            "POST", "/mobile/fabric/providers/key", token=writer_approver,
+            payload={"provider_id": "cloud-api", "api_key": "test-secret-value"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["config"]["providers"][0]["api_key_ref"], "cloud-api")
+        self.assertEqual(
+            credentials.values[h.management._fabric_key_target("cloud-api")],
+            "test-secret-value",
+        )
+        status, body = h.request(
+            "POST", "/mobile/fabric/providers/key/delete", token=writer_approver,
+            payload={"provider_id": "cloud-api"},
+        )
+        self.assertEqual(status, 200)
+        self.assertIsNone(body["config"]["providers"][0]["api_key_ref"])
+        self.assertNotIn(h.management._fabric_key_target("cloud-api"), credentials.values)
+        self.assertIsNone(h.store.load()["providers"][0]["api_key_ref"])
+        status, body = h.request("GET", "/mobile/fabric/config", token=self.issue(h, "read"))
+        self.assertEqual(status, 200)
+        self.assertIsNone(body["config"]["providers"][0]["api_key_ref"])
+
     def test_fabric_config_and_extension_routes_require_scopes(self):
         h = self.start(
             fabric.normalize_config(
@@ -515,6 +569,71 @@ class GatewayBoundaryTests(unittest.TestCase):
         self.assertFalse(body["available"])
         self.assertEqual(body["inventory"]["total"], 1)
         self.assertEqual(body["declarations"][0]["status"], "available")
+
+    def test_session_meta_context_routes_persist_and_require_scopes(self):
+        h = self.start()
+        read = self.issue(h, "read")
+        write = self.issue(h, "write")
+        payload = {
+            "session_id": "session-context",
+            "context": {
+                "consent": True,
+                "charter": "Answer plainly.",
+                "brief": "Review the release.",
+                "outcome": "A signed APK.",
+            },
+        }
+        with mock.patch.dict(os.environ, {"AGENT_WORKSPACE_DATA_DIR": str(h.data)}):
+            status, _ = h.request(
+                "POST", "/mobile/session-meta/context", token=read, payload=payload
+            )
+            self.assertEqual(status, 401)
+            status, _ = h.request(
+                "POST", "/mobile/session-meta/context", payload=payload
+            )
+            self.assertEqual(status, 401)
+
+            status, body = h.request(
+                "POST", "/mobile/session-meta/context", token=write, payload=payload
+            )
+            self.assertEqual(status, 200)
+            entry = body["context"]["session-context"]
+            self.assertTrue(entry["consent"])
+            self.assertEqual(entry["brief"], "Review the release.")
+            self.assertIsNotNone(entry["consented_at"])
+
+            status, body = h.request("GET", "/mobile/session-meta", token=read)
+            self.assertEqual(status, 200)
+            self.assertEqual(body["context"]["session-context"]["outcome"], "A signed APK.")
+            status, _ = h.request("GET", "/mobile/session-meta", token=write)
+            self.assertEqual(status, 401)
+
+            status, body = h.request(
+                "POST",
+                "/mobile/session-meta/context",
+                token=write,
+                payload={"session_id": "session-context", "consent": "yes"},
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("consent", body["error"])
+
+            status, body = h.request(
+                "POST",
+                "/mobile/session-meta/context/clear",
+                token=read,
+                payload={"session_id": "session-context"},
+            )
+            self.assertEqual(status, 401)
+            status, body = h.request(
+                "POST",
+                "/mobile/session-meta/context/clear",
+                token=write,
+                payload={"session_id": "session-context"},
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn("session-context", body["context"])
+            status, body = h.request("GET", "/mobile/session-meta", token=read)
+            self.assertNotIn("session-context", body["context"])
 
     def test_management_dispatch_maps_permission_error_to_403(self):
         class _DeniedManagement(MobileManagement):

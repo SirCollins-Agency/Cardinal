@@ -3,13 +3,13 @@
 ## Artifacts
 
 - Package ID: `com.origin.cardinal`
-- Version: `2.2.0` (`versionCode 20200`)
+- Version: `2.3.0` (`versionCode 20300`)
 - Asset name: `Cardinal-android.apk`
 - Stable download URL:
   `https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk`
 - Minimum Android: 8.0 (API 26)
 - ABIs: `arm64-v8a`, `x86_64`
-- Signing: Cardinal's own release key (not upstream Agent Workspace). Cardinal 2.2.0 keeps the
+- Signing: Cardinal's own release key (not upstream Agent Workspace). Cardinal 2.3.0 keeps the
   package and signing identity of Cardinal 1.0.0, so it upgrades earlier Cardinal releases in
   place, and installs side by side with upstream builds.
 
@@ -35,7 +35,7 @@ Manual `workflow_dispatch` with `signed_release=true` additionally runs:
    config), then checks 16 KB page alignment of native libraries.
 5. `release` — downloads the `android-build` artifact, selects the release APK, verifies it with
    `apksigner verify --verbose --print-certs`, computes SHA-256 and byte size, and creates or
-   updates GitHub Release `v2.2.0` with `Cardinal-android.apk` and notes containing the digest and
+   updates GitHub Release `v2.3.0` with `Cardinal-android.apk` and notes containing the digest and
    size. The version, tag, title and notes are derived from the repository root `VERSION` file;
    `scripts/check_version.py` verifies that all release metadata matches it.
 
@@ -83,7 +83,7 @@ unzip -l Cardinal-android.apk | grep -E 'lib/(arm64-v8a|x86_64)/libcardinal_core
 
 Expected facts to verify:
 
-- `package: name='com.origin.cardinal'`, `versionCode='20200'`, `versionName='2.2.0'`
+- `package: name='com.origin.cardinal'`, `versionCode='20300'`, `versionName='2.3.0'`
 - certificate is Cardinal's release key, not an upstream or debug key
 - both `lib/arm64-v8a/libcardinal_core.so` and `lib/x86_64/libcardinal_core.so` are present
 - SHA-256 matches release notes

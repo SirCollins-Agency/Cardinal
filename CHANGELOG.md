@@ -1,5 +1,59 @@
 # Changelog
 
+## 2.3.0 — 2026-12-27
+
+Cardinal 2.3.0 (`com.origin.cardinal`, versionCode 20300) makes models easier to find and choose,
+adds consent-based per-conversation context with a visible receipt, introduces Answer/Plan/Act
+execution modes, and folds in the 2.2.1 stability fixes. It upgrades 2.2.0 in place.
+
+### English
+
+- **Consent-based per-session context:** each conversation can store an editable Charter, Brief and
+  Outcome in the `session-meta` sidecar. Nothing is sent unless consent is enabled for that session;
+  once enabled, the context is injected deterministically into every model turn including
+  on-device and imported GGUF models. Changes to a frozen prompt snapshot arrive as context notes,
+  clearing or withdrawing consent sends an explicit removal note, and deleting a conversation
+  forgets its context.
+- **Unified Models Hub:** the Local models page now has search, status/type filters, format and
+  runtime badges, installed/downloadable/importable state, fit warnings based on free storage and
+  available RAM, and an explicit single-active-download banner reflecting the manager's real
+  behavior. Embedding models are listed separately for knowledge retrieval and are never offered
+  as chat models; unsupported formats are documented honestly.
+- **Unified model picker:** the composer model sheet combines provider models and installed
+  local/imported GGUF models in one searchable list with badges. On-device choices switch through
+  the native `selectLocalModel` bridge, and remote provider models are withheld while a local
+  provider is active.
+- **Answer / Plan / Act modes:** Act keeps the current execution permission, Plan proposes a
+  read-only plan for approval, and Answer adds explicit read-only question answering. The runtime
+  validates conflicting mode flags, restricts tools to read-only operations with an answer-mode
+  note, and keeps existing `plan_mode` payloads and events compatible. Task cards show a mode
+  badge.
+- **Visible context receipt:** the composer chip summarizes the current mode, model and whether
+  consented context is active; it opens a sheet with session, model, mode, plan, context,
+  knowledge-base and attachment details plus consent and Charter/Brief/Outcome editing. The
+  conversation menu opens the same editor.
+- **Stability fixes from 2.2.1:** graph pruning removes edges left dangling by expired nodes and
+  `forget` accepts expired nodes; Fabric config validation rejects non-boolean flags, invalid names
+  and malformed fields; deleting a stored provider key clears its `api_key_ref` in the config.
+- **Language policy:** model-facing prompts use English by default and follow the language the
+  user asks for or clearly prefers, including the language they write in, while leaving code,
+  commands, filenames and literal file content unchanged.
+- **Tests:** added per-session context/consent, Answer-mode runtime and gateway route tests; the
+  Cardinal Python suite now has 99 tests, alongside the web localization and Rust core checks.
+
+### 中文
+
+- **按对话、需同意的上下文：** 每个对话可在会话元数据旁车文件中保存可编辑的协作约定（Charter）、对话背景（Brief）和期望结果（Outcome）。未为该对话开启同意时不会发送；开启后以确定方式注入每个模型回合，包括本机模型和导入的 GGUF。冻结提示词快照发生变化时以附注告知；清空或撤回同意会发送明确的移除附注；删除对话会一并遗忘其上下文。
+- **统一的模型中心：** “本地模型”页新增搜索、状态/类型筛选、格式与运行时徽章、已安装/可下载/可导入状态、按可用存储和内存估算的适配提示，以及如实反映单次只下载一个模型的占用提示。嵌入模型单独列出用于知识库检索，不能选作对话模型；不支持的格式会如实说明。
+- **统一的模型选择器：** 输入区模型面板把服务商模型与已安装的本机和导入 GGUF 模型合并为可搜索列表并带徽章。本机模型通过原生 `selectLocalModel` 桥接切换；当前使用本机服务商时不混入远程服务商模型。
+- **回答 / 计划 / 执行方式：** 执行按当前权限工作；计划先只读查看并给出计划，批准后执行；回答为新增的只读问答模式。运行时校验相互冲突的模式标志、将工具限制为只读并附加回答模式说明，同时保持已有 `plan_mode` 载荷与事件兼容。任务卡片显示方式徽章。
+- **可见的上下文摘要：** 输入区摘要按钮概括当前执行方式、模型和已同意上下文是否开启，点开可查看会话、模型、方式、计划、上下文、知识库和附件，并编辑同意开关及 Charter/Brief/Outcome；会话菜单也能打开同一编辑器。
+- **2.2.1 稳定性修复：** 图清理删除过期节点留下的悬空边，`forget` 接受已过期节点；Fabric 配置校验拒绝非布尔开关、无效名称和畸形字段；删除已保存的服务商密钥时同步清除配置中的 `api_key_ref`。
+- **语言策略：** 面向模型的提示词默认使用英语，并遵循用户要求或明显偏好的语言（包括用户书写所用的语言），同时保持代码、命令、文件名和字面文件内容不变。
+- **测试：** 新增按对话上下文与同意、回答模式运行时及网关路由测试；Cardinal Python 测试共 99 项，并继续运行网页本地化与 Rust 核心测试。
+
+---
+
 ## 2.2.0 — 2026-12-27
 
 Cardinal 2.2.0 (`com.origin.cardinal`, versionCode 20200) hardens the Intelligence Fabric and

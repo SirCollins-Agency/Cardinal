@@ -156,6 +156,9 @@ class MobileTaskRequest:
     # Plan mode: look around read-only and answer with a plan; nothing is changed until the user
     # approves it (the next message carries it out).
     plan_mode: bool = False
+    # Answer mode: read-only tools only, answer the question without changing anything or proposing
+    # a plan to carry out.
+    answer_mode: bool = False
     # Privacy routing (mobile_privacy_route): this task only is answered by the on-device model.
     on_device: bool = False
     # Sent with no network: the task waits in the queue until the phone is online again.
@@ -210,6 +213,7 @@ class MobileTaskRequest:
             **({"phone_tips": self.phone_tips} if self.phone_tips else {}),
             **({"phone_screen": self.phone_screen} if self.phone_screen else {}),
             **({"plan_mode": True} if self.plan_mode else {}),
+            **({"answer_mode": True} if self.answer_mode else {}),
             **({"on_device": True} if self.on_device else {}),
             **({"wait_for_network": True} if self.wait_for_network else {}),
             **({"source_note": self.source_note} if self.source_note else {}),
@@ -277,6 +281,13 @@ def parse_mobile_task_request(payload: Mapping[str, Any]) -> MobileTaskRequest:
         raise ValueError("plan_mode must be true or false")
     if plan_mode and auto_approve:
         raise ValueError("a plan_mode task changes nothing, so it has nothing to approve")
+    answer_mode = payload.get("answer_mode", False)
+    if not isinstance(answer_mode, bool):
+        raise ValueError("answer_mode must be true or false")
+    if answer_mode and plan_mode:
+        raise ValueError("answer_mode and plan_mode cannot both be true")
+    if answer_mode and auto_approve:
+        raise ValueError("an answer_mode task changes nothing, so it has nothing to approve")
     on_device = payload.get("on_device", False)
     wait_for_network = payload.get("wait_for_network", False)
     if not isinstance(on_device, bool) or not isinstance(wait_for_network, bool):
@@ -332,6 +343,7 @@ def parse_mobile_task_request(payload: Mapping[str, Any]) -> MobileTaskRequest:
         phone_tips=phone_tips,
         phone_screen=phone_screen,
         plan_mode=plan_mode,
+        answer_mode=answer_mode,
         on_device=on_device,
         wait_for_network=wait_for_network,
         source_note=source_note,

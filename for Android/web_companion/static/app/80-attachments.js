@@ -153,6 +153,7 @@
       elements.attachmentList.appendChild(chip);
     }
     renderAttachmentSuggestions();
+    if (typeof renderContextReceipt === "function") renderContextReceipt();
   }
 
   // What people usually do with what they attached (2.6): one tap writes the request, which the

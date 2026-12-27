@@ -1,38 +1,74 @@
 
-  // ---- Plan mode (2.0) -------------------------------------------------------------------------
-  // With the chip on, a message asks for a plan only: the engine gives the agent read-only tools and
-  // it answers with numbered steps. Nothing changes until "Carry out the plan" sends the go-ahead.
+  // ---- Execution modes: Answer / Plan / Act (2.0, unified in 2.3) ------------------------------
+  // Act is the normal mode: the agent works under the current permission. Plan and Answer send
+  // read-only mode flags (plan_mode / answer_mode) so the engine gives only read-only tools; a
+  // finished plan offers one tap to carry it out. The booleans stay for payload compatibility.
+  let executionMode = "act";
   let planMode = false;
+  let answerMode = false;
+  function executionModeLabel(mode = executionMode) {
+    return mode === "answer" ? t("回答") : mode === "plan" ? t("计划") : t("执行");
+  }
+  function executionModeSummary(mode = executionMode) {
+    return mode === "answer" ? t("只查看和回答，不改动任何内容")
+      : mode === "plan" ? t("只查看、不改动，先给出计划，批准后再执行")
+      : t("按当前权限直接执行");
+  }
 
   function syncPlanChip() {
-    const chip = $("btnPlanChip");
-    chip.setAttribute("aria-pressed", String(planMode));
-    chip.classList.toggle("active", planMode);
+    for (const [id, mode] of [["btnExecAnswer", "answer"], ["btnPlanChip", "plan"], ["btnExecAct", "act"]]) {
+      const button = $(id);
+      if (!button) continue;
+      button.setAttribute("aria-pressed", String(executionMode === mode));
+      button.classList.toggle("active", executionMode === mode);
+      button.dataset.mode = mode;
+      button.disabled = !!activeTask || restartPending;
+    }
+    if (typeof renderContextReceipt === "function") renderContextReceipt();
+    if (typeof updateContextSheetSummary === "function") updateContextSheetSummary();
+  }
+
+  function setExecutionMode(mode, { silent = false } = {}) {
+    if (!["answer", "plan", "act"].includes(mode)) mode = "act";
+    const changed = mode !== executionMode;
+    executionMode = mode;
+    planMode = mode === "plan";
+    answerMode = mode === "answer";
+    syncPlanChip();
+    if (!silent && changed) {
+      haptic(14);
+      if (mode === "plan") notice(t("计划模式：AI 只查看、不改动，先给出计划，你批准后再执行"), "info");
+      else if (mode === "answer") notice(t("回答模式：AI 只查看和回答，不改动任何内容"), "info");
+      else notice(t("执行模式：按当前权限直接执行"), "info");
+    }
+    return changed;
+  }
+
+  function selectExecutionMode(mode) {
+    if (activeTask || restartPending) return;
+    setExecutionMode(executionMode === mode && mode !== "act" ? "act" : mode);
   }
 
   // Under a finished plan: one button that carries it out (plan mode then turns off).
   function offerPlanExecution(task) {
-    if (!task?.planMode || !task.card || task.card.querySelector(".plan-approve")) return;
+    if (!task?.planMode || task.answerMode || !task.card || task.card.querySelector(".plan-approve")) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button-primary plan-approve";
     button.innerHTML = icon("check");
     button.append(t("按计划执行"));
     button.addEventListener("click", () => {
-      planMode = false;
-      syncPlanChip();
+      setExecutionMode("act", { silent: true });
       button.disabled = true;
       void sendPrompt(t("按上面的计划执行。"));
     });
     task.card.appendChild(button);
   }
 
-  $("btnPlanChip").addEventListener("click", () => {
-    planMode = !planMode;
-    haptic(14);
-    syncPlanChip();
-    notice(planMode ? t("计划模式：AI 只查看、不改动，先给出计划，你批准后再执行") : "", "info");
-  });
+  $("btnExecAnswer").addEventListener("click", () => selectExecutionMode("answer"));
+  $("btnPlanChip").addEventListener("click", () => selectExecutionMode("plan"));
+  $("btnExecAct").addEventListener("click", () => selectExecutionMode("act"));
+  syncPlanChip();
 
   // ---- Gateway headers and backup keys for the current provider (2.0) ----------------------
   async function loadProviderExtras() {

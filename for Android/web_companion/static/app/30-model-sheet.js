@@ -3,6 +3,7 @@
     // 长辈模式 stays on the back key: it only stops the reading (leaving needs the exit button).
     if (elderOn() && !$("elderScreen").hidden) { void stopReading(); return true; }
     if (closeAttachMenu()) return true;
+    if (typeof closeContextSheet === "function" && closeContextSheet()) return true;
     if (!$("sessionSheet").hidden) { closeSessionSheet(); return true; }
     if (hideStudioPerson() || hidePlacePanel() || closeStudio()) return true;
     if (closeSetup()) return true;
@@ -188,10 +189,37 @@
 
   // The provider's models in the sheet: what its own model list says (with what each can do), or
   // the built-in names until the list has been read. Picking one switches without a restart.
+  // Local models are selected through the native bridge (below), never as remote provider ids.
   function catalogModels() {
+    if (isLocalModel()) return [];
     const listed = Array.isArray(settings.model_catalog) ? settings.model_catalog.filter((item) => item && typeof item.id === "string") : [];
     const models = listed.length ? listed : (settings.models || []).map((id) => ({ id }));
     return models.some((item) => item.id === settings.model) || !settings.model ? models : [{ id: settings.model }, ...models];
+  }
+
+  // Installed on-device chat models for the unified picker, read from the engine's local model list.
+  let pickerLocalModels = null;
+  let pickerLocalError = "";
+  let pickerLocalLoading = false;
+  async function loadPickerLocalModels({ render = true } = {}) {
+    pickerLocalLoading = true;
+    if (render && !$("modelSheetPicker").hidden) renderModelPicker();
+    try {
+      const value = await apiJson("/mobile/local-models");
+      const models = Array.isArray(value.models) ? value.models : [];
+      pickerLocalModels = models
+        .filter((model) => model && typeof model.model_id === "string" && model.installed === true)
+        .map((model) => ({ ...model, format: model.format || "gguf" }));
+      pickerLocalError = "";
+    } catch (error) {
+      pickerLocalModels = [];
+      pickerLocalError = error.message || t("无法读取本机模型");
+    } finally { pickerLocalLoading = false; }
+    if (!disposed && render && !$("modelSheetPicker").hidden) renderModelPicker();
+  }
+  function pickerLocalTitle(model) {
+    return String(model.title || model.model_id).split(" · ")
+      .map((part) => /[一-鿿]/.test(part) ? t(part) : part).join(" · "); // i18n-ignore: a character range
   }
 
   function modelTags(model) {
@@ -211,6 +239,7 @@
     if (!open) return;
     $("modelSheetSearch").value = "";
     renderModelPicker();
+    void loadPickerLocalModels();
     const fetchedAt = Number(settings.model_catalog_fetched_at) || 0;
     // A list never read, or read more than a day ago, is read again in the background.
     if (typeof bridge?.refreshProviderModels === "function" && settings.has_api_key && !isLocalModel()
@@ -221,29 +250,92 @@
 
   function renderModelPicker() {
     const list = $("modelSheetList");
+    const status = $("modelSheetListStatus");
     const query = $("modelSheetSearch").value.trim().toLowerCase();
-    const models = catalogModels().filter((item) => !query || item.id.toLowerCase().includes(query)
-      || String(item.name || "").toLowerCase().includes(query));
+    const localReady = Array.isArray(pickerLocalModels);
+    const localModels = (pickerLocalModels || []).filter((model) => {
+      if (!query) return true;
+      const text = [model.model_id, model.title, model.publisher, model.local_import ? "import" : "chat"].join(" ").toLowerCase();
+      return text.includes(query);
+    });
+    const remoteModels = isLocalModel() ? [] : catalogModels().filter((item) => !query
+      || item.id.toLowerCase().includes(query) || String(item.name || "").toLowerCase().includes(query));
     list.replaceChildren();
-    for (const model of models.slice(0, 300)) {
+    const heading = (label) => {
+      const node = document.createElement("div");
+      node.className = "model-picker-heading";
+      node.setAttribute("role", "presentation");
+      node.textContent = label;
+      list.append(node);
+    };
+    const hint = (text, isError = false) => {
+      const node = document.createElement("p");
+      node.className = "model-picker-hint";
+      node.textContent = text;
+      if (isError) { node.dataset.tone = "warn"; node.setAttribute("role", "alert"); }
+      list.append(node);
+    };
+    // Local on-device models first: installed GGUF models (catalog downloads and user imports).
+    if (!query || localModels.length || !localReady) {
+      heading(t("本机模型"));
+      if (pickerLocalError) hint(pickerLocalError, true);
+      else if (!localReady || pickerLocalLoading && !pickerLocalModels?.length) hint(t("正在读取本机模型…"));
+      else if (!localModels.length) hint(t("还没有已安装的本机模型，请在“本地模型”页下载或导入。"));
+    }
+    for (const model of localModels.slice(0, 300)) {
       const option = document.createElement("button");
       option.type = "button";
       option.className = "model-option";
       option.setAttribute("role", "option");
-      option.setAttribute("aria-selected", String(model.id === settings.model));
+      const current = isLocalModel() && settings.model === model.model_id;
+      option.setAttribute("aria-selected", String(current));
       option.disabled = !!activeTask || restartPending;
       const name = document.createElement("strong");
-      name.textContent = model.id;
-      option.append(name);
-      const tags = modelTags(model);
-      if (tags) { const detail = document.createElement("small"); detail.textContent = tags; option.append(detail); }
-      option.addEventListener("click", () => void chooseModelFromSheet(model.id));
+      name.textContent = pickerLocalTitle(model);
+      const detail = document.createElement("small");
+      detail.textContent = Number.isFinite(model.size_bytes) ? `${model.model_id} · ${formatBytes(model.size_bytes)}` : model.model_id;
+      const badges = document.createElement("div");
+      badges.className = "model-option-badges";
+      const badge = (text, tone = "") => {
+        const item = document.createElement("span");
+        item.textContent = text;
+        if (tone) item.dataset.tone = tone;
+        badges.append(item);
+      };
+      badge(String(model.format || "gguf").toUpperCase());
+      badge(t("llama.cpp 本机"));
+      if (model.local_import) badge(t("用户导入"));
+      else badge(t("已安装"));
+      if (current) badge(t("当前模型"), "good");
+      option.append(name, detail, badges);
+      option.addEventListener("click", () => void chooseLocalModelFromSheet(model.model_id));
       list.append(option);
     }
-    if (!models.length) pageStatus($("modelSheetListStatus"), query ? t("没有匹配的模型") : t("还没有模型列表，点右上角从服务商获取"));
-    else if (activeTask) pageStatus($("modelSheetListStatus"), t("任务进行中，结束后再换模型"));
+    // Remote provider models (not when the active provider is the on-device engine).
+    if (!isLocalModel()) {
+      if (!query || remoteModels.length) {
+        heading(t("服务商模型"));
+        if (!remoteModels.length && localReady && !pickerLocalLoading) hint(t("还没有模型列表，点右上角从服务商获取"));
+      }
+      for (const model of remoteModels.slice(0, 300)) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "model-option";
+        option.setAttribute("role", "option");
+        option.setAttribute("aria-selected", String(model.id === settings.model));
+        option.disabled = !!activeTask || restartPending;
+        const name = document.createElement("strong");
+        name.textContent = model.id;
+        option.append(name);
+        const tags = modelTags(model);
+        if (tags) { const detail = document.createElement("small"); detail.textContent = tags; option.append(detail); }
+        option.addEventListener("click", () => void chooseModelFromSheet(model.id));
+        list.append(option);
+      }
+    }
+    if (activeTask) pageStatus(status, t("任务进行中，结束后再换模型"));
+    else if (query && !localModels.length && !remoteModels.length) pageStatus(status, t("没有匹配的模型"));
   }
-
   function isLocalModel() {
     return String(settings.base_url || "").replace(/\/+$/, "").endsWith("/embedded-qwen/v1");
   }
@@ -265,6 +357,21 @@
     }
     pageStatus(status, t("获取模型列表超时"), true);
     return false;
+  }
+
+  async function chooseLocalModelFromSheet(modelId) {
+    if (!modelId || activeTask || restartPending) return;
+    if (isLocalModel() && settings.model === modelId) return;
+    if (typeof bridge?.selectLocalModel !== "function") { pageStatus($("modelSheetListStatus"), t("当前客户端不支持切换本机模型"), true); return; }
+    flushQuickEffort();
+    try { bridgeResult("selectLocalModel", modelId); }
+    catch (error) { pageStatus($("modelSheetListStatus"), error.message, true); return; }
+    haptic(12);
+    // After the restart the model reads its instructions once, ahead of the first message (app/27-setup.js).
+    writeStorage(setupPendingKey, { prepare: modelId });
+    restartPending = true;
+    notice(t("本机模型已就绪，正在切换，引擎需要重启…"), "info");
+    closeModelSheet();
   }
 
   async function chooseModelFromSheet(model) {
@@ -481,7 +588,26 @@
   $("modelSheetModel").addEventListener("click", () => toggleModelPicker());
   $("modelSheetSearch").addEventListener("input", () => renderModelPicker());
   $("btnModelSheetRefresh").addEventListener("click", () => {
-    void refreshProviderModels($("modelSheetListStatus")).then((done) => { if (done) renderModelPicker(); });
+    const status = $("modelSheetListStatus");
+    const refreshRemote = !isLocalModel() && typeof bridge?.refreshProviderModels === "function";
+    if (refreshRemote) {
+      pageStatus(status, t("正在从服务商获取模型列表…"));
+      void Promise.all([refreshProviderModels(status), loadPickerLocalModels({ render: false })]).then(([done]) => {
+        if (disposed || $("modelSheetPicker").hidden) return;
+        renderModelPicker();
+        if (!done) return;
+        if (pickerLocalError) pageStatus(status, pickerLocalError, true);
+        else pageStatus(status, t("模型列表已刷新"));
+      });
+    } else {
+      pageStatus(status, t("正在读取本机模型…"));
+      void loadPickerLocalModels({ render: false }).then(() => {
+        if (disposed || $("modelSheetPicker").hidden) return;
+        renderModelPicker();
+        if (pickerLocalError) pageStatus(status, pickerLocalError, true);
+        else pageStatus(status, t("本机模型列表已刷新"));
+      });
+    }
   });
   motionApi()?.draggable(sheet.panel, {
     axis: "y", extras: [sheet.backdrop],

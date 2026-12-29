@@ -124,6 +124,13 @@ BUILTIN_PROVIDER_PROFILES: Final = (
         default_model="qwen2.5-coder:7b",
     ),
     _builtin_profile(
+        "qvac",
+        "QVAC (local, optional)",
+        ProviderProtocol.QVAC,
+        "http://127.0.0.1:11435/v1",
+        default_model="",
+    ),
+    _builtin_profile(
         "deepseek",
         "DeepSeek",
         ProviderProtocol.OPENAI_COMPATIBLE,

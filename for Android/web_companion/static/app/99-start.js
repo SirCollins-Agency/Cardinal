@@ -6,6 +6,7 @@
   syncControls();
   (async () => {
     await loadSettings();
+    if (!disposed && typeof loadUserProfiles === "function") void loadUserProfiles();
     // What first-use setup left for this start (a provider to trust, a model to prepare), or the sheet.
     if (!disposed) void resumeSetup();
     if (!disposed) await loadWorkspaces();

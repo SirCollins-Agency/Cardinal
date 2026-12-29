@@ -37,7 +37,7 @@ on:
   workflow_dispatch:
     inputs:
       signed_release:
-        description: "Build release with the configured Android release secrets"
+        description: "Require a signed release (fails if the signing secrets are missing)"
         type: boolean
         default: false
 
@@ -131,24 +131,34 @@ jobs:
         working-directory: for Android/kotlin_app
         run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
       - name: Build optional signed release
-        if: github.event_name == 'workflow_dispatch' && inputs.signed_release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           AGENT_ANDROID_KEYSTORE_BASE64: ${{ secrets.AGENT_ANDROID_KEYSTORE_BASE64 }}
           AGENT_ANDROID_KEY_ALIAS: ${{ secrets.AGENT_ANDROID_KEY_ALIAS }}
           AGENT_ANDROID_STORE_PASSWORD: ${{ secrets.AGENT_ANDROID_STORE_PASSWORD }}
           AGENT_ANDROID_KEY_PASSWORD: ${{ secrets.AGENT_ANDROID_KEY_PASSWORD }}
+          REQUIRE_SIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.signed_release }}
         run: |
           uv run --frozen python - <<'PY'
           import base64, os, subprocess, sys, tempfile
           from pathlib import Path
-          encoded = os.environ.get('AGENT_ANDROID_KEYSTORE_BASE64')
-          if not encoded:
-              raise SystemExit('Signed release requires the configured release keystore secret')
+          names = (
+              'AGENT_ANDROID_KEYSTORE_BASE64',
+              'AGENT_ANDROID_KEY_ALIAS',
+              'AGENT_ANDROID_STORE_PASSWORD',
+              'AGENT_ANDROID_KEY_PASSWORD',
+          )
+          values = {name: os.environ.get(name, '').strip() for name in names}
+          if not all(values.values()):
+              if os.environ.get('REQUIRE_SIGNED') == 'true':
+                  raise SystemExit('Signed release requires the configured release keystore secrets')
+              print('Release signing secrets are not configured; publishing the debug-signed APK fallback.')
+              raise SystemExit(0)
           descriptor, name = tempfile.mkstemp(prefix='agent-release-', suffix='.jks', dir=os.environ['RUNNER_TEMP'])
           path = Path(name)
           try:
               with os.fdopen(descriptor, 'wb') as stream:
-                  stream.write(base64.b64decode(encoded, validate=True))
+                  stream.write(base64.b64decode(values['AGENT_ANDROID_KEYSTORE_BASE64'], validate=True))
               environment = {**os.environ, 'AGENT_ANDROID_KEYSTORE': str(path)}
               subprocess.run([sys.executable, 'for Android/build_release.py', '--signed'], env=environment, check=True)
           finally:
@@ -166,7 +176,7 @@ jobs:
 
   release:
     needs: [checks, rust, android]
-    if: github.event_name == 'workflow_dispatch' && inputs.signed_release
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -177,7 +187,7 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: "build-tools;35.0.0"
-      - name: Download signed APK build artifact
+      - name: Download APK build artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -188,9 +198,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          APK="$(find dist -type f -path '*release*' -name '*.apk' | head -n 1)"
+          APK="$(find dist -type f -path '*release*' -name '*.apk' | head -n 1 || true)"
+          KIND="signed release"
           if [ -z "$APK" ]; then
-            echo "Signed release APK is missing from the android-build artifact" >&2
+            APK="$(find dist -type f -path '*debug*' -name '*.apk' | head -n 1 || true)"
+            KIND="debug-signed fallback"
+          fi
+          if [ -z "$APK" ]; then
+            echo "No release or debug APK was found in the android-build artifact" >&2
             exit 1
           fi
           cp "$APK" Cardinal-android.apk
@@ -204,22 +219,30 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs Cardinal-android.apk
+          SIGNER="$("$APKSIGNER" verify --print-certs Cardinal-android.apk | sed -n 's/^Signer #1 certificate DN: //p' | head -n 1)"
           SHA256="$(sha256sum Cardinal-android.apk | awk '{print $1}')"
           SIZE="$(stat -c%s Cardinal-android.apk)"
           VERSION="$(tr -d '[:space:]' < VERSION)"
           TAG="v$VERSION"
+          if [ "$KIND" = "signed release" ]; then
+            BUILD_NOTE="Built from commit $GITHUB_SHA by GitHub Actions and verified with apksigner."
+          else
+            BUILD_NOTE="Built from commit $GITHUB_SHA by GitHub Actions as a debug-signed installation fallback because release signing secrets were not configured; verified with apksigner. The in-app updater requires a matching release signature, so install this APK manually."
+          fi
           NOTES="$(cat <<EOF
           Cardinal $VERSION (universal adaptive agent for Android)
 
           - Package: com.origin.cardinal
           - APK: Cardinal-android.apk
+          - Build: $KIND
+          - Signer: ${SIGNER:-not reported}
           - SHA-256: $SHA256
           - Size: $SIZE bytes
           - Supported ABIs: arm64-v8a, x86_64
           - Minimum Android: 8.0 (API 26)
-          - Highlights: unified Models Hub and model picker; consent-based per-session Charter/Brief/Outcome context with visible receipt; Answer/Plan/Act execution modes; English-by-default prompts that respect the user's language choice; 2.2.1 graph/Fabric/credential stability fixes
+          - Highlights: one neutral chat/agent surface with General default; pick or import any model and type immediately; workspace chip and mid-chat workspace switch/create; approval risk previews and scoped consent with audit; local-first Profile module with avatar/identity/preferences/privacy and profile switcher; consent-based per-session context; optional QVAC local OpenAI-compatible provider adapter alongside native llama.cpp
 
-          Built from commit $GITHUB_SHA by GitHub Actions and verified with apksigner.
+          $BUILD_NOTE
           On-device benchmarks are not claimed here; see docs/BENCHMARKS.md for the measurement policy.
           EOF
           )"

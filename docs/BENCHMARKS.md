@@ -42,12 +42,15 @@ reported as on-device inference evidence.
 
 Accessibility-service flows, phone-control latency and TalkBack announcements require a physical
 Android device with the service enabled. No such validation is claimed in this repository or in
-the release notes for 2.3.0.
+the release notes for 2.4.0. QVAC remains an optional external local server adapter with no claimed
+on-device benchmark; see [QVAC.md](QVAC.md) for the performance comparison criteria before any
+replacement of the native llama.cpp runtime.
 
 ## Regression tests that *are* run in CI
 
 - Python Cardinal unit tests (CBOR, graph, fabric routing, native bridge, GGUF imports, memory
-  recovery, context-budget recovery): `for Android/tests/test_cardinal_*.py` (99 tests at time of writing).
+  recovery, context-budget recovery, neutral mode, prompt latency, profiles, approval risk/audit,
+  QVAC adapter): `for Android/tests/test_cardinal_*.py` (114 tests at time of writing).
 - Web localization tests (catalog completeness, English fallback, error localization):
   `node "for Android/tests/web_i18n.test.cjs"`.
 - Rust unit + golden-vector tests including C ABI FFI: `cardinal-core-rust` (`cargo test`).

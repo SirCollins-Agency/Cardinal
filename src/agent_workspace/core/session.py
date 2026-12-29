@@ -10,7 +10,7 @@ from agent_workspace.core.models import Autonomy, ChatMessage, Mode
 @dataclass(slots=True)
 class Session:
     workspace: str
-    mode: Mode = Mode.CODING
+    mode: Mode = Mode.GENERAL
     autonomy: Autonomy = Autonomy.WORKSPACE
     id: str = field(default_factory=lambda: str(uuid4()))
     title: str = "New session"

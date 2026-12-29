@@ -14,6 +14,7 @@ class ProviderProtocol(StrEnum):
     ANTHROPIC = "anthropic"
     GEMINI = "gemini"
     OLLAMA = "ollama"
+    QVAC = "qvac"
 
 
 _DEFAULT_BASE_URLS = {
@@ -21,6 +22,7 @@ _DEFAULT_BASE_URLS = {
     ProviderProtocol.ANTHROPIC: "https://api.anthropic.com/v1",
     ProviderProtocol.GEMINI: "https://generativelanguage.googleapis.com/v1beta",
     ProviderProtocol.OLLAMA: "http://127.0.0.1:11434",
+    ProviderProtocol.QVAC: "http://127.0.0.1:11435/v1",
 }
 
 
@@ -92,7 +94,7 @@ def is_loopback_endpoint(base_url: str, *, allow_localhost_name: bool = True) ->
 def self_hosted_endpoint(base_url: str, protocol: ProviderProtocol | str | None = None) -> bool:
     """A model served on this computer or the local network (Ollama, llama.cpp, LM Studio, vLLM),
     which has no per-token price."""
-    if protocol == ProviderProtocol.OLLAMA:
+    if protocol in {ProviderProtocol.OLLAMA, ProviderProtocol.QVAC}:
         return True
     try:
         _, hostname, _ = provider_origin(base_url, check_transport=False)

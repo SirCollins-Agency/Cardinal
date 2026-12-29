@@ -3418,8 +3418,8 @@ class AgentRunner:
         ``platform`` (None for none named) and ``sandbox=False`` when it has no run_sandbox, so
         the prompt neither places it on Windows nor sends it to tools it does not have."""
         persona = (
-            "You are Cardinal, a local-first agent for coding, research, and "
-            "structured tasks" + (f" on {platform}." if platform else ".")
+            "You are Cardinal, a local-first general assistant and agent for questions, "
+            "research, files, and structured tasks" + (f" on {platform}." if platform else ".")
         )
         full_access = (
             "Full access is explicitly enabled for this session: host processes, network access, "
@@ -3471,6 +3471,13 @@ class AgentRunner:
             "literal file content unchanged."
         )
         mode_text = {
+            Mode.GENERAL: (
+                "Handle the request directly. Answer from what you know when no evidence or "
+                "action is needed; use workspace, knowledge, phone, or web tools when they "
+                "help, without requiring a special mode or workspace first. Ask only when a "
+                "missing decision or permission blocks progress. Respect the current approval "
+                "policy and report results plainly."
+            ),
             Mode.CODING: (
                 "Focus on reliable coding: read before editing, review diffs, preserve user "
                 "changes, and verify with the available tools."

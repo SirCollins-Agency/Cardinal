@@ -41,6 +41,20 @@
     "btnSessions", "btnSessionTitle", "sessionTitleText", "workspaceTitleText", "sessionDrawer", "sessionDrawerBackdrop", "sessionDrawerPanel",
     "btnDrawerClose", "drawerBody", "drawerSearchInput", "drawerSearchView", "drawerSearchStatus", "drawerSearchResults", "drawerWorkspaces", "drawerSessionList", "btnDrawerNewSession", "btnDrawerWorkspaces",
     "btnModeChip", "settingsHeaderActions", "bottomDock", "mobileHeader",
+    "workspaceBar", "workspaceBarLabel", "workspaceSheet", "workspaceSheetBackdrop", "workspaceSheetPanel",
+    "workspaceSheetList", "workspaceSheetForm", "workspaceSheetName", "workspaceSheetFolder",
+    "btnWorkspaceSheetPick", "btnWorkspaceSheetSuggest", "workspaceSheetCreateDirectory", "workspaceSheetStatus",
+    "btnWorkspaceSheetCreate", "btnWorkspaceSheetManage", "btnWorkspaceSheetClose",
+    "approvalRisk", "approvalRiskLevel", "approvalRiskUndo", "approvalPreview",
+    "btnApprovalAuditRefresh", "approvalAuditStatus", "approvalAuditList",
+    "btnProfilePage", "menuProfileSummary", "settingsProfile",
+    "userProfileAvatarPreview", "userProfileActiveName", "userProfileActiveMeta", "btnUserProfileSwitch",
+    "userProfileSwitcher", "userProfileStatus", "userProfileForm", "userProfileName", "userProfileDisplayName",
+    "userProfileRole", "userProfileBio", "userProfilePresets", "userProfileAvatarInput", "btnUserProfileInitials",
+    "userProfileCropPanel", "userProfileCropCanvas", "userProfileCropZoom", "btnUserProfileCropApply",
+    "btnUserProfileCropCancel", "userProfileStyle", "userProfileTone", "userProfileLanguage",
+    "userProfileAskBeforeActions", "userProfileIncludeInPrompts", "userProfileLocalOnly",
+    "userProfileScopedMemory", "btnUserProfileSave", "btnUserProfileNew", "btnUserProfileDelete",
   ].map((id) => [id, $(id)]));
   const token = document.querySelector('meta[name="agent-token"]')?.content || "";
   const bridge = window.AndroidBridge;

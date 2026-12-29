@@ -105,14 +105,17 @@ class PromptAssembler:
             raise PromptAssemblyError("at most one prompt section may be complete")
         if complete:
             sections = [complete[0]]
-        text = "\n\n".join(
-            section.render(context) for section in sections if section.render(context).strip()
-        )
-        rendered_contexts = [
-            (item.order, item.name, item.render(context))
-            for item in self._contexts.values()
-            if item.render(context).strip()
-        ]
+        rendered_sections = []
+        for section in sections:
+            rendered = section.render(context)
+            if rendered.strip():
+                rendered_sections.append(rendered)
+        text = "\n\n".join(rendered_sections)
+        rendered_contexts = []
+        for item in self._contexts.values():
+            rendered = item.render(context)
+            if rendered.strip():
+                rendered_contexts.append((item.order, item.name, rendered))
         rendered_contexts.sort(key=lambda item: (item[0], item[1]))
         context_text = "\n\n".join(item[2] for item in rendered_contexts)
         fingerprint = hashlib.sha256("\0".join((text, context_text)).encode("utf-8")).hexdigest()[

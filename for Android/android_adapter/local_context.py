@@ -371,6 +371,7 @@ def _system_message(mode: Mode, suffix: str, autonomy: Autonomy) -> ChatMessage:
             else "Respect tool permissions and approval decisions."
         ),
         {
+            Mode.GENERAL: "Answer directly when possible; use tools when they help.",
             Mode.CODING: "Read before editing and verify changes.",
             Mode.RESEARCH: "Save relevant web evidence and cite only real sources and locators.",
             Mode.TASK: "Finish the requested actions and verify the outcome.",

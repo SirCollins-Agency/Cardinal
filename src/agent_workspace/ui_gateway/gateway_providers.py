@@ -389,7 +389,7 @@ class ProviderCommands(GatewayState):
         has_credential = self._settings_store().has_credential(profile)
         # Local servers (Ollama, llama.cpp, LM Studio, vLLM) on loopback need no key.
         try:
-            local_endpoint = profile.protocol is ProviderProtocol.OLLAMA or is_loopback_endpoint(
+            local_endpoint = profile.protocol in {ProviderProtocol.OLLAMA, ProviderProtocol.QVAC} or is_loopback_endpoint(
                 profile.base_url
             )
         except ValueError:
@@ -479,7 +479,7 @@ class ProviderCommands(GatewayState):
                 raise GatewayError("invalid_model")
             settings = self._load_provider_settings()
             profile = self._saved_provider(settings, provider_id)
-            if profile.protocol is not ProviderProtocol.OPENAI_COMPATIBLE:
+            if profile.protocol not in {ProviderProtocol.OPENAI_COMPATIBLE, ProviderProtocol.QVAC}:
                 raise GatewayError("transcription_unsupported")
             try:
                 config = self._settings_store().resolve_config(provider_id)
@@ -657,6 +657,7 @@ class ProviderCommands(GatewayState):
     ) -> tuple[str, ...]:
         if provider.protocol not in {
             ProviderProtocol.OPENAI_COMPATIBLE,
+            ProviderProtocol.QVAC,
             ProviderProtocol.ANTHROPIC,
         }:
             return ()

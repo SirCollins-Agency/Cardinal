@@ -50,6 +50,8 @@
     <div id="bottomDock">
     <section id="approvalShelf" class="hidden" hidden aria-labelledby="approvalTitle">
       <div class="approval-header"><span data-icon="shield"></span><strong id="approvalTitle">待审批操作</strong></div>
+      <div id="approvalRisk" class="approval-risk" hidden><span id="approvalRiskLevel" class="approval-risk-level"></span><span id="approvalRiskUndo" class="approval-risk-undo"></span></div>
+      <p id="approvalPreview" class="approval-preview" hidden></p>
       <pre id="approvalDetail"></pre>
       <label class="approval-scope" for="approvalScopeSelector"><span>授权范围</span><select id="approvalScopeSelector"><option value="once">仅此次</option><option value="session">本会话</option><option value="task">本任务内都允许</option><option value="always" hidden disabled>以后都允许发给这个服务商</option></select></label>
       <div class="approval-actions"><button id="btnRejectAction" class="button-secondary" type="button">拒绝</button><button id="btnApproveAction" class="button-primary" type="button">批准执行</button></div>
@@ -81,12 +83,8 @@
           </div>
           <div class="composer-chips">
           <button id="modelBar" class="composer-chip" type="button" aria-label="模型与思考" title="模型与思考" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelSheet"><span data-icon="cpu"></span><span id="modelSummary">正在读取模型...</span></button>
+          <button id="workspaceBar" class="composer-chip workspace-chip" type="button" aria-label="切换或新建工作区" title="切换或新建工作区" aria-haspopup="dialog" aria-expanded="false" aria-controls="workspaceSheet"><span data-icon="folder"></span><span id="workspaceBarLabel">工作区</span></button>
           <button id="btnModeChip" class="composer-chip mode-chip" type="button" aria-label="执行权限" title="执行权限"><span data-icon="shield"></span><span id="executionSummary"></span></button>
-          <div class="exec-mode-control" role="group" aria-label="回答与执行方式">
-            <button id="btnExecAnswer" class="exec-mode" type="button" aria-pressed="false" aria-label="回答模式：只查看和回答，不改动任何内容" title="回答模式：只查看和回答，不改动任何内容"><span data-icon="eye"></span><span class="exec-mode-label">回答</span></button>
-            <button id="btnPlanChip" class="exec-mode" type="button" aria-pressed="false" aria-label="计划模式：先给计划，你批准后再动手" title="计划模式：先给计划，你批准后再动手"><span data-icon="list-checks"></span><span class="plan-chip-label">计划</span></button>
-            <button id="btnExecAct" class="exec-mode" type="button" aria-pressed="true" aria-label="执行模式：按当前权限直接执行" title="执行模式：按当前权限直接执行"><span data-icon="zap"></span><span class="exec-mode-label">执行</span></button>
-          </div>
           <button id="btnContextReceipt" class="composer-chip context-chip" type="button" aria-label="上下文与执行摘要" title="上下文与执行摘要" aria-haspopup="dialog" aria-controls="contextSheet"><span data-icon="crosshair"></span><span id="contextReceiptLabel">回答 · 上下文未开</span></button>
           <button id="btnTeamChip" class="composer-chip team-chip" type="button" aria-pressed="false" aria-label="专家团：几位专家分工回答" title="专家团：几位专家分工回答"><span data-icon="users"></span><span class="team-chip-label">专家团</span></button>
           <button id="btnKnowledgeChip" class="composer-chip knowledge-chip" type="button" aria-label="本对话使用的知识库" title="本对话使用的知识库" hidden><span data-icon="book-open"></span><span id="knowledgeChipLabel"></span><span id="knowledgeChipBadge" hidden></span></button>
@@ -237,6 +235,33 @@
       </div>
     </section>
   </div>
+  <!-- Workspace sheet: switch or create a workspace without opening settings (app/12-workspace-sheet.js). -->
+  <div id="workspaceSheet" hidden>
+    <button id="workspaceSheetBackdrop" type="button" aria-label="关闭工作区" tabindex="-1"></button>
+    <section id="workspaceSheetPanel" role="dialog" aria-modal="true" aria-labelledby="workspaceSheetTitle">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="model-sheet-header">
+        <span class="model-sheet-icon" data-icon="folder"></span>
+        <div class="model-sheet-heading"><h2 id="workspaceSheetTitle">工作区</h2><p class="setting-hint">选择一个工作区，或新建一个。对话可以随时切换，不必先打开设置。</p></div>
+        <button id="btnWorkspaceSheetClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button>
+      </div>
+      <div id="workspaceSheetList" class="workspace-sheet-list" role="radiogroup" aria-label="工作区列表"></div>
+      <form id="workspaceSheetForm" class="management-form">
+        <strong class="form-title">新建工作区</strong>
+        <label for="workspaceSheetName">名称</label>
+        <input id="workspaceSheetName" type="text" maxlength="100" autocomplete="off" required>
+        <label for="workspaceSheetFolder">文件夹</label>
+        <div class="workspace-folder-row">
+          <input id="workspaceSheetFolder" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="/storage/emulated/0/Documents/AgentWorkspace/项目" required>
+          <button id="btnWorkspaceSheetPick" class="icon-button" type="button" title="选择文件夹" aria-label="选择文件夹" hidden><span data-icon="folder-open"></span></button>
+        </div>
+        <button id="btnWorkspaceSheetSuggest" class="text-action" type="button" hidden>使用公共文档目录</button>
+        <label class="toggle-row" for="workspaceSheetCreateDirectory"><span>创建此文件夹</span><input id="workspaceSheetCreateDirectory" type="checkbox"></label>
+        <p id="workspaceSheetStatus" class="page-status" role="status"></p>
+        <div class="page-toolbar"><button id="btnWorkspaceSheetCreate" class="button-primary" type="submit" disabled><span data-icon="circle-plus"></span>创建工作区</button><button id="btnWorkspaceSheetManage" class="button-secondary" type="button">更多工作区设置</button></div>
+      </form>
+    </section>
+  </div>
   <!-- 长辈模式: covers the app while it is on (90-elder.js). -->
   <section id="elderScreen" class="elder-screen" aria-label="长辈模式" hidden>
     <header class="elder-head"><strong id="elderToday"></strong></header>
@@ -327,6 +352,7 @@
           <h3 id="menuSectionApp" class="menu-section-title">应用</h3>
           <div class="menu-group">
             <button id="btnAppearancePage" class="menu-row" type="button" data-keywords="主题 深色 浅色 字体 字号 语言 外观 快捷任务 theme dark font language"><span data-icon="palette"></span><span>界面偏好</span><span data-icon="chevron-right"></span></button>
+            <button id="btnProfilePage" class="menu-row" type="button" data-keywords="个人 资料 头像 昵称 身份 偏好 隐私 切换 profile avatar identity preferences privacy"><span data-icon="user-round"></span><span>个人资料<small id="menuProfileSummary">头像、回答偏好与隐私</small></span><span data-icon="chevron-right"></span></button>
             <button id="btnElderPage" class="menu-row" type="button" data-keywords="老人 长辈 关怀 父母 大字 语音 读出来 elder senior parents large voice read aloud"><span data-icon="heart"></span><span>长辈模式<small>大按钮、说话提问、回答读出来</small></span><span data-icon="chevron-right"></span></button>
             <button id="btnGlobalEntryPage" class="menu-row" type="button" data-keywords="悬浮球 圈选 截屏 截图 提问 快捷设置 桌面快捷方式 floating bubble circle screenshot screen tile shortcut" hidden><span data-icon="sparkles"></span><span>全局入口<small>悬浮球、快捷设置开关、桌面图标快捷方式</small></span><span data-icon="chevron-right"></span></button>
             <button id="btnBackupPage" class="menu-row" type="button" data-keywords="导出 导入 迁移 换手机 backup restore" hidden><span data-icon="database-backup"></span><span>备份与恢复<small>换手机或重装前保存会话和设置</small></span><span data-icon="chevron-right"></span></button>
@@ -403,6 +429,13 @@
           <strong>不再询问就发送的服务商</strong>
           <p class="setting-hint">发给这些服务商时不再每个对话询问。取消后，下次发送会先问你。</p>
           <div id="trustedProviderList" class="management-list"></div>
+        </div>
+        <div id="approvalAuditSection" class="management-section">
+          <strong>审批记录</strong>
+          <p class="setting-hint">最近的批准、拒绝和自动放行记录只保存在这台手机上，方便核对 AI 做过什么。</p>
+          <div class="page-toolbar"><button id="btnApprovalAuditRefresh" class="button-secondary" type="button"><span data-icon="refresh-cw"></span>刷新记录</button></div>
+          <p id="approvalAuditStatus" class="page-status" role="status"></p>
+          <div id="approvalAuditList" class="management-list"></div>
         </div>
       </div>
       <div id="settingsTeam" class="settings-page" hidden>
@@ -881,6 +914,64 @@
           <div class="page-toolbar"><button id="btnGpuReport" class="button-secondary" type="button"><span data-icon="cpu"></span>生成报告</button><button id="btnGpuReportCopy" class="button-secondary" type="button" hidden><span data-icon="copy"></span>复制报告</button><button id="btnGpuReportIssues" class="button-secondary" type="button" hidden><span data-icon="link"></span>打开 Issues 页面</button></div>
         </div>
       </div>
+      <div id="settingsProfile" class="settings-page" hidden>
+        <section class="user-profile-head">
+          <div id="userProfileAvatarPreview" class="user-profile-avatar" aria-hidden="true"></div>
+          <div class="user-profile-identity">
+            <strong id="userProfileActiveName">Personal</strong>
+            <small id="userProfileActiveMeta"></small>
+          </div>
+          <button id="btnUserProfileSwitch" class="button-secondary" type="button">切换</button>
+        </section>
+        <div id="userProfileSwitcher" class="user-profile-switcher" role="radiogroup" aria-label="切换个人资料" hidden></div>
+        <p id="userProfileStatus" class="page-status" role="status"></p>
+        <form id="userProfileForm" class="management-form">
+          <strong class="form-title">身份与称呼</strong>
+          <label for="userProfileName">资料名称</label>
+          <input id="userProfileName" type="text" maxlength="80" autocomplete="off" required placeholder="例如：个人、工作">
+          <label for="userProfileDisplayName">显示名称</label>
+          <input id="userProfileDisplayName" type="text" maxlength="80" autocomplete="off" placeholder="AI 怎么称呼你">
+          <label for="userProfileRole">身份或背景（可选）</label>
+          <input id="userProfileRole" type="text" maxlength="120" autocomplete="off" placeholder="例如：独立开发者、杭州">
+          <label for="userProfileBio">简介（可选）</label>
+          <textarea id="userProfileBio" rows="3" maxlength="600" placeholder="希望 AI 了解你的几句话；只有开启「在对话中参考资料」才会发给模型"></textarea>
+          <div class="user-profile-avatar-editor">
+            <strong>头像</strong>
+            <div id="userProfilePresets" class="user-profile-presets" role="radiogroup" aria-label="头像底色"></div>
+            <div class="user-profile-avatar-actions">
+              <label class="button-secondary user-profile-upload" for="userProfileAvatarInput"><span data-icon="image-plus"></span>导入头像</label>
+              <input id="userProfileAvatarInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              <button id="btnUserProfileInitials" class="button-secondary" type="button">用首字母</button>
+            </div>
+            <div id="userProfileCropPanel" class="user-profile-crop" hidden>
+              <canvas id="userProfileCropCanvas" width="256" height="256" aria-label="裁剪头像"></canvas>
+              <label for="userProfileCropZoom">缩放</label>
+              <input id="userProfileCropZoom" type="range" min="1" max="3" step="0.05" value="1">
+              <div class="page-toolbar"><button id="btnUserProfileCropApply" class="button-primary" type="button">使用这张头像</button><button id="btnUserProfileCropCancel" class="button-secondary" type="button">取消</button></div>
+              <p class="setting-hint">拖动图片调整位置，再用滑块缩放；头像是正方形，只保存在这台手机上。</p>
+            </div>
+            <p class="setting-hint">头像和资料都保存在应用私有目录，不会上传。</p>
+          </div>
+          <strong>回答偏好</strong>
+          <label for="userProfileStyle">回答风格</label>
+          <select id="userProfileStyle"><option value="balanced">均衡</option><option value="concise">简洁</option><option value="detailed">详细</option></select>
+          <label for="userProfileTone">语气</label>
+          <select id="userProfileTone"><option value="neutral">中性</option><option value="friendly">友好</option><option value="formal">正式</option></select>
+          <label for="userProfileLanguage">回答语言</label>
+          <select id="userProfileLanguage"><option value="auto">跟随界面</option><option value="en">English</option><option value="zh">简体中文</option><option value="zh-Hant">繁體中文</option><option value="ja">日本語</option><option value="ko">한국어</option></select>
+          <label class="toggle-row" for="userProfileAskBeforeActions"><span>执行操作前先询问</span><input id="userProfileAskBeforeActions" type="checkbox"></label>
+          <strong>隐私与发送</strong>
+          <p class="setting-hint">这些开关决定资料是否随消息发给模型，以及是否按资料分开保存记忆。默认只保存在本机。</p>
+          <label class="toggle-row" for="userProfileIncludeInPrompts"><span>在对话中参考这份资料</span><input id="userProfileIncludeInPrompts" type="checkbox"></label>
+          <label class="toggle-row" for="userProfileLocalOnly"><span>仅在本机使用（不发送资料）</span><input id="userProfileLocalOnly" type="checkbox"></label>
+          <label class="toggle-row" for="userProfileScopedMemory"><span>按资料分开保存记忆</span><input id="userProfileScopedMemory" type="checkbox"></label>
+          <div class="page-toolbar">
+            <button id="btnUserProfileSave" class="button-primary" type="submit"><span data-icon="save"></span>保存资料</button>
+            <button id="btnUserProfileNew" class="button-secondary" type="button"><span data-icon="plus"></span>新建资料</button>
+            <button id="btnUserProfileDelete" class="button-secondary danger-button" type="button"><span data-icon="trash-2"></span>删除资料</button>
+          </div>
+        </form>
+      </div>
       <div id="settingsAbout" class="settings-page" hidden>
         <div class="management-section">
           <strong>版本与更新</strong>
@@ -1200,6 +1291,15 @@
     <div class="action-sheet-panel context-panel">
       <strong id="contextSheetTitle">上下文与执行</strong>
       <dl id="contextReceiptSummary" class="usage-summary"></dl>
+      <div class="context-mode">
+        <strong>执行约束（可选）</strong>
+        <p class="setting-hint">默认直接回答并按当前权限执行；需要时再限制为只读或先计划。</p>
+        <div class="exec-mode-control" role="group" aria-label="回答与执行方式">
+          <button id="btnExecAnswer" class="exec-mode" type="button" aria-pressed="false" aria-label="回答模式：只查看和回答，不改动任何内容" title="回答模式：只查看和回答，不改动任何内容"><span data-icon="eye"></span><span class="exec-mode-label">回答</span></button>
+          <button id="btnPlanChip" class="exec-mode" type="button" aria-pressed="false" aria-label="计划模式：先给计划，你批准后再动手" title="计划模式：先给计划，你批准后再动手"><span data-icon="list-checks"></span><span class="plan-chip-label">计划</span></button>
+          <button id="btnExecAct" class="exec-mode" type="button" aria-pressed="true" aria-label="执行模式：按当前权限直接执行" title="执行模式：按当前权限直接执行"><span data-icon="zap"></span><span class="exec-mode-label">执行</span></button>
+        </div>
+      </div>
       <div class="context-editor">
         <label class="toggle-row" for="contextConsent"><span>在本对话中使用这些上下文</span><input id="contextConsent" type="checkbox"></label>
         <p class="setting-hint">只有打开此项，下面的内容才会随每条消息发送给当前模型（包括本机模型）。关闭或清空后不再发送。</p>

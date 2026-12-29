@@ -124,7 +124,7 @@ class ApplicationService:
         self,
         workspace: str | Path,
         *,
-        mode: Mode = Mode.CODING,
+        mode: Mode = Mode.GENERAL,
         autonomy: Autonomy = Autonomy.WORKSPACE,
         title: str = "New session",
     ) -> Session:

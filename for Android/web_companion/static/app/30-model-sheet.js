@@ -7,6 +7,7 @@
     if (!$("sessionSheet").hidden) { closeSessionSheet(); return true; }
     if (hideStudioPerson() || hidePlacePanel() || closeStudio()) return true;
     if (closeSetup()) return true;
+    if (typeof closeWorkspaceSheet === "function" && closeWorkspaceSheet()) return true;
     if (closeModelSheet()) return true;
     if (closeDrawer()) return true;
     if (!layerOpen(elements.settingsOverlay)) return false;

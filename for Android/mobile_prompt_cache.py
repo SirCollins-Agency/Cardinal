@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 # Sections that may change during a conversation, in system prompt order.
-SECTIONS = ("date", "environment", "session", "memory", "knowledge", "skills", "elder")
+SECTIONS = ("date", "environment", "session", "profile", "memory", "knowledge", "skills", "elder")
 _VERSION = 1
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 # The on-device model's prompt, shared by every conversation (FrozenPrompts.prepare(shared=...)).
@@ -70,8 +70,9 @@ def assemble(base: str, sections: dict[str, str]) -> str:
     installed skills, elder mode, and the language rule last."""
     date = sections.get("date", "")
     parts = [f"{base}\n{date}" if date else base, sections.get("environment", ""),
-             sections.get("session", ""), sections.get("memory", ""), sections.get("knowledge", ""),
-             sections.get("skills", ""), sections.get("elder", ""), LANGUAGE_TAIL]
+             sections.get("session", ""), sections.get("profile", ""), sections.get("memory", ""),
+             sections.get("knowledge", ""), sections.get("skills", ""), sections.get("elder", ""),
+             LANGUAGE_TAIL]
     return "\n\n".join(part for part in parts if part)
 
 
@@ -96,6 +97,16 @@ def _note(section: str, text: str) -> str:
         return (
             "Context update: the user updated the shared session context for this conversation. "
             "This replaces the session context section of the system prompt:\n\n" + text
+        )
+    if section == "profile":
+        if not text:
+            return (
+                "Context update: the user's shared profile preferences are off; disregard the "
+                "user profile section of the system prompt."
+            )
+        return (
+            "Context update: the user updated their profile preferences for conversations. "
+            "This replaces the user profile section of the system prompt:\n\n" + text
         )
     if section == "memory":
         if not text:

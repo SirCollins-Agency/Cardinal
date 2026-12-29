@@ -1816,7 +1816,7 @@ class WebUiActivity : ComponentActivity() {
             val base = baseUrl.text.toString().trim()
             val typedKey = apiKey.text.toString().trim().ifEmpty { null }
             if (base.trimEnd('/') == MobileProviderSettings.EMBEDDED_QWEN_BASE_URL) return
-            if (!userAsked && typedKey == null && protocol != "ollama" &&
+            if (!userAsked && typedKey == null && protocol !in listOf("ollama", "qvac") &&
                 runCatching { MobileProviderSettings.apiKeyFor(this@WebUiActivity, protocol, base.trimEnd('/')) }.getOrNull().isNullOrBlank()) return
             fetchJob?.cancel()
             modelStatus.text = UiText.of(this@WebUiActivity, "正在获取模型列表…", "Reading the model list…")

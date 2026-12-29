@@ -432,7 +432,7 @@ class GatewayRuntime(
         self._workspace: Path | None = None
         self._git_review_service: GitDiffReviewService | None = None
         self._provider: ProviderConfig | None = None
-        self._mode = Mode.CODING
+        self._mode = Mode.GENERAL
         self._autonomy = Autonomy.WORKSPACE
         self._selected_session_id: str | None = None
         self._host_session_id: str | None = None
@@ -1439,7 +1439,7 @@ class GatewayRuntime(
                 workspace=workspace,
                 provider=provider,
                 session_id=session.id if session is not None else None,
-                mode=session.mode if session is not None else Mode.CODING,
+                mode=session.mode if session is not None else Mode.GENERAL,
                 deadline=self._clock() + _LIFECYCLE_TIMEOUT_SECONDS,
             )
             self._touch_workspace_catalog(workspace)
@@ -1606,7 +1606,7 @@ class GatewayRuntime(
                 workspace=workspace,
                 provider=provider,
                 session_id=None,
-                mode=Mode.CODING,
+                mode=Mode.GENERAL,
                 deadline=self._clock() + _LIFECYCLE_TIMEOUT_SECONDS,
             )
             self._touch_workspace_catalog(workspace)
@@ -1677,7 +1677,7 @@ class GatewayRuntime(
                             workspace=workspace,
                             provider=provider,
                             session_id=None,
-                            mode=Mode.CODING,
+                            mode=Mode.GENERAL,
                             deadline=self._clock() + _LIFECYCLE_TIMEOUT_SECONDS,
                         )
                 except GatewayError as error:

@@ -839,6 +839,13 @@ class MobileManagement:
             return 200, await asyncio.to_thread(self.skills().snapshot)
         if path == "/mobile/skills/job":
             return 200, self.skills().job(query.get("id", [""])[0])
+        if path == "/mobile/profiles":
+            from mobile_profile import get_profile_store
+
+            return 200, await asyncio.to_thread(get_profile_store(self.data).snapshot)
+        if path == "/mobile/approvals/audit":
+            limit = max(1, min(int(query.get("limit", ["100"])[0]), 500))
+            return 200, await asyncio.to_thread(self._approval_audit, limit)
         if path == "/mobile/knowledge":
             return 200, await asyncio.to_thread(self.knowledge().snapshot)
         if path == "/mobile/knowledge/session":
@@ -1173,7 +1180,46 @@ class MobileManagement:
             return 200, answer
         raise KeyError(action)
 
+    def _approval_audit(self, limit: int) -> dict:
+        events = []
+        try:
+            sessions = self.runtime.store.list_sessions(limit=500)
+        except Exception:
+            sessions = []
+        for session in sessions:
+            try:
+                records = self.runtime.store.list_events(session.id)
+            except Exception:
+                continue
+            for event in records:
+                if event.type in {
+                    "approval.requested", "approval.resolved", "mobile.approval.auto",
+                }:
+                    events.append({
+                        "id": event.id,
+                        "session_id": session.id,
+                        "type": event.type,
+                        "created_at": event.created_at,
+                        "data": event.data,
+                    })
+        events.sort(key=lambda item: (item.get("created_at") or "", item["id"]), reverse=True)
+        return {"events": events[:limit]}
+
     async def post(self, path, payload):
+        if path.startswith("/mobile/profiles/"):
+            from mobile_profile import get_profile_store
+
+            store = get_profile_store(self.data)
+            action = path.removeprefix("/mobile/profiles/")
+            if action == "create":
+                return 201, await asyncio.to_thread(store.create, payload)
+            if action == "update":
+                return 200, await asyncio.to_thread(store.update, payload)
+            if action == "delete":
+                return 200, await asyncio.to_thread(store.delete, payload)
+            if action == "active":
+                return 200, await asyncio.to_thread(store.set_active, payload)
+            raise KeyError(path)
         if path == "/mobile/backup/create":
             from mobile_backup import backup_jobs
 

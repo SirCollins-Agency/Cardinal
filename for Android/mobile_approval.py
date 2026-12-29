@@ -108,6 +108,57 @@ def _trusted_file() -> Path | None:
     return Path(data) / "trusted-providers.json" if data else None
 
 
+_HIGH_RISK_TOOLS = frozenset({
+    "delete_path", "run_terminal", "run_process", "run_sandbox", "write_file", "manage_app",
+    "notification_reply", "compose_sms", "android_action", "memory_write", "app_note",
+    "save_skill", "ask_computer",
+})
+_MEDIUM_RISK_TOOLS = frozenset({
+    "web_fetch", "web_search", "create_pdf", "create_docx", "create_xlsx", "save_research_source",
+    "add_citation", "add_calendar_event", "set_alarm", "set_timer",
+})
+_READ_ONLY_TOOLS = frozenset({
+    "read_file", "list_files", "search_files", "read_document", "render_pdf", "knowledge_search",
+    "knowledge_bases", "memory_search", "use_skill", "system_status", "find_contacts",
+    "list_calendar_events", "android_observe", "android_screenshot",
+})
+
+
+def approval_risk(tool: Any, arguments: Any) -> dict[str, Any]:
+    """Risk classification and preview/undo hints shown on the approval shelf."""
+    name = str(tool or "")
+    args = arguments if isinstance(arguments, Mapping) else {}
+    if name in _HIGH_RISK_TOOLS:
+        level = "high"
+    elif name in _MEDIUM_RISK_TOOLS:
+        level = "medium"
+    elif name in _READ_ONLY_TOOLS or name.startswith(("read_", "list_", "get_", "android_observe")):
+        level = "low"
+    else:
+        level = "medium"
+    if name in {"delete_path", "memory_write", "app_note", "save_skill", "replace_skill"}:
+        undoable = name != "delete_path"
+    elif name in {"write_file", "create_pdf", "create_docx", "create_xlsx", "add_calendar_event"}:
+        undoable = True
+    else:
+        undoable = False
+    preview = None
+    if isinstance(args.get("path"), str):
+        preview = args["path"][:200]
+    elif isinstance(args.get("url"), str):
+        preview = args["url"][:200]
+    elif isinstance(args.get("command"), str):
+        preview = args["command"][:200]
+    return {
+        "risk": {
+            "level": level,
+            "undo": undoable,
+            "preview": preview,
+            "scopes": ["once", "task"] if level == "high" else ["once", "session", "task"],
+        }
+    }
+
+
 class MobileApprovalBroker:
     def __init__(
         self,
@@ -228,7 +279,7 @@ class MobileApprovalBroker:
     async def request_tool(self, tool: str, arguments: dict[str, Any]) -> ApprovalDecision:
         return await self._request(
             "tool",
-            {"tool": tool, "arguments": dict(arguments)},
+            {"tool": tool, "arguments": dict(arguments), **approval_risk(tool, arguments)},
         )
 
     async def request_egress(self, request: Any) -> ApprovalDecision:

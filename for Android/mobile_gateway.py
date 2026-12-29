@@ -2689,7 +2689,11 @@ class MobileGateway:
                 raise ValueError("runtime workspace is not configured")
             workspace = sessions[0].workspace
         autonomy = getattr(runtime.service, "_execution_autonomy", None) or Autonomy.WORKSPACE
-        session = runtime.service.create_session(workspace, autonomy=autonomy, title=title)
+        from agent_workspace.core.models import Mode
+
+        session = runtime.service.create_session(
+            workspace, mode=Mode.GENERAL, autonomy=autonomy, title=title
+        )
         return self._session_document(session)
 
     def session_exists(self, session_id: str) -> bool:

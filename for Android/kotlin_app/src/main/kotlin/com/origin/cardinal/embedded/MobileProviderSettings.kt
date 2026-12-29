@@ -84,7 +84,7 @@ data class MobileProviderSettings(
     }.toString()
 
     companion object {
-        val protocols = arrayOf("openai-compatible", "anthropic", "gemini", "ollama")
+        val protocols = arrayOf("openai-compatible", "anthropic", "gemini", "ollama", "qvac")
         val autonomies = listOf("workspace", "yolo", "full_access")
         val localContextOptions = listOf(0, 4096, 8192, 16384, 32768, 65536, 131072, 262144)
         val localMemoryModes = listOf("balanced", "extended")
@@ -187,6 +187,7 @@ data class MobileProviderSettings(
             "anthropic" to anthropicModels,
             "gemini" to geminiModels,
             "ollama" to ollamaModels,
+            "qvac" to emptyList(),
         )
         val providerPresets = listOf(
             MobileProviderPreset("OpenAI", "openai-compatible", "https://api.openai.com/v1", openAiModels),
@@ -207,13 +208,15 @@ data class MobileProviderSettings(
             MobileProviderPreset("硅基流动 SiliconFlow", "openai-compatible", "https://api.siliconflow.cn/v1", emptyList()),
             MobileProviderPreset("火山方舟 Volcengine Ark", "openai-compatible", "https://ark.cn-beijing.volces.com/api/v3", emptyList()),
             MobileProviderPreset("Ollama", "ollama", "http://127.0.0.1:11434", ollamaModels),
+            MobileProviderPreset("QVAC (local, optional)", "qvac", "http://127.0.0.1:11435/v1", emptyList()),
             MobileProviderPreset("本机 Qwen", "openai-compatible", EMBEDDED_QWEN_BASE_URL, embeddedQwenModels),
         ) + protocols.map { protocol ->
             val name = when (protocol) {
                 "openai-compatible" -> "OpenAI"
                 "anthropic" -> "Anthropic"
                 "gemini" -> "Gemini"
-                else -> "Ollama"
+                "ollama" -> "Ollama"
+                else -> "QVAC"
             }
             MobileProviderPreset("Custom ($name)", protocol, null, modelSuggestions(protocol))
         }

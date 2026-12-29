@@ -1,8 +1,9 @@
 
-  // ---- Execution modes: Answer / Plan / Act (2.0, unified in 2.3) ------------------------------
-  // Act is the normal mode: the agent works under the current permission. Plan and Answer send
-  // read-only mode flags (plan_mode / answer_mode) so the engine gives only read-only tools; a
-  // finished plan offers one tap to carry it out. The booleans stay for payload compatibility.
+  // ---- Optional execution constraints: read-only / plan-first (2.4) ----------------------------
+  // The normal surface is one general assistant: Act is the neutral default and works under the
+  // current permission. Read-only (answer) and plan-first remain optional constraints in the
+  // context sheet; they send the plan_mode / answer_mode flags so the engine gives only read-only
+  // tools, and a finished plan offers one tap to carry it out. The booleans stay for compatibility.
   let executionMode = "act";
   let planMode = false;
   let answerMode = false;

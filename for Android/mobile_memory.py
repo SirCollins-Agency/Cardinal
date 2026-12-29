@@ -178,6 +178,8 @@ class MobileMemoryStore:
                         "topic": item.get("topic") if item.get("topic") in TOPICS else guess_topic(content),
                         "created_at": str(item.get("created_at") or ""),
                         "updated_at": str(item.get("updated_at") or ""),
+                        # Empty for notes saved before profiles existed; those stay shared.
+                        "profile_id": str(item.get("profile_id") or "")[:64],
                     }
                 )
         return {
@@ -199,12 +201,33 @@ class MobileMemoryStore:
             os.fsync(output.fileno())
         os.replace(temporary, self.path)
 
+    # ---- profile scoping ---------------------------------------------------------------------
+
+    def _scope(self) -> str | None:
+        """The active profile id when its privacy setting keeps memories separate."""
+        try:
+            from mobile_profile import profile_memory_scope
+
+            return profile_memory_scope(self.path.parent)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _visible(items: list[dict[str, Any]], scope: str | None) -> list[dict[str, Any]]:
+        if scope is None:
+            return list(items)
+        return [
+            item for item in items if not item.get("profile_id") or item.get("profile_id") == scope
+        ]
+
     # ---- queries -----------------------------------------------------------------------------
 
     def snapshot(self) -> dict[str, Any]:
+        scope = self._scope()
         with self._lock:
             document = self._read()
-        items = sorted(document["items"], key=lambda item: item["updated_at"], reverse=True)
+        items = self._visible(document["items"], scope)
+        items = sorted(items, key=lambda item: item["updated_at"], reverse=True)
         topics: dict[str, int] = {}
         for item in items:
             topics[item["topic"]] = topics.get(item["topic"], 0) + 1
@@ -367,9 +390,10 @@ class MobileMemoryStore:
         if source not in SOURCES:
             raise MemoryChangeError("unknown memory source")
         chosen = _topic(topic, text)
+        scope = self._scope()
         with self._lock:
             document = self._read()
-            duplicate = self._similar(document["items"], text)
+            duplicate = self._similar(self._visible(document["items"], scope), text)
             if duplicate is not None:
                 raise DuplicateMemory(duplicate)
             if len(document["items"]) >= MAX_ITEMS:
@@ -385,6 +409,7 @@ class MobileMemoryStore:
                 "topic": chosen,
                 "created_at": stamp,
                 "updated_at": stamp,
+                "profile_id": scope or "",
             }
             document["items"].append(item)
             self._write(document)
@@ -396,12 +421,14 @@ class MobileMemoryStore:
         text = _clean(content)
         if topic not in (None, "") and topic not in TOPICS:
             raise MemoryChangeError(f"topic must be one of {', '.join(TOPICS)}")
+        scope = self._scope()
         with self._lock:
             document = self._read()
-            item = next((entry for entry in document["items"] if entry["id"] == memory_id), None)
+            visible = self._visible(document["items"], scope)
+            item = next((entry for entry in visible if entry["id"] == memory_id), None)
             if item is None:
                 raise KeyError(memory_id)
-            duplicate = self._similar(document["items"], text, ignore=item["id"])
+            duplicate = self._similar(visible, text, ignore=item["id"])
             if duplicate is not None:
                 raise DuplicateMemory(duplicate)
             item["content"] = text
@@ -414,18 +441,28 @@ class MobileMemoryStore:
         return dict(item)
 
     def delete(self, memory_id: object) -> None:
+        scope = self._scope()
         with self._lock:
             document = self._read()
-            remaining = [entry for entry in document["items"] if entry["id"] != memory_id]
-            if len(remaining) == len(document["items"]):
+            visible = self._visible(document["items"], scope)
+            if not any(entry["id"] == memory_id for entry in visible):
                 raise KeyError(memory_id)
-            document["items"] = remaining
+            document["items"] = [entry for entry in document["items"] if entry["id"] != memory_id]
             self._write(document)
 
     def clear(self) -> None:
+        scope = self._scope()
         with self._lock:
             document = self._read()
-            document["items"] = []
+            if scope is None:
+                document["items"] = []
+            else:
+                visible_ids = {
+                    entry["id"] for entry in self._visible(document["items"], scope)
+                }
+                document["items"] = [
+                    entry for entry in document["items"] if entry["id"] not in visible_ids
+                ]
             self._write(document)
 
 

@@ -12,6 +12,7 @@ from agent_workspace.providers.anthropic import AnthropicProvider
 from agent_workspace.providers.gemini import GeminiProvider
 from agent_workspace.providers.ollama import OllamaProvider
 from agent_workspace.providers.openai_compatible import OpenAICompatibleProvider
+from agent_workspace.providers.qvac import QVACProvider
 
 if TYPE_CHECKING:
     from agent_workspace.providers.health import ProviderHealthResult
@@ -73,6 +74,8 @@ def create_provider(
     arguments = (config.id, config.base_url, config.api_key)
     if config.protocol is ProviderProtocol.OPENAI_COMPATIBLE:
         return OpenAICompatibleProvider(*arguments, timeout=resolved_timeout, client=client)
+    if config.protocol is ProviderProtocol.QVAC:
+        return QVACProvider(*arguments, timeout=resolved_timeout, client=client)
     if config.protocol is ProviderProtocol.ANTHROPIC:
         return AnthropicProvider(*arguments, timeout=resolved_timeout, client=client)
     if config.protocol is ProviderProtocol.GEMINI:
@@ -83,12 +86,14 @@ def create_provider(
 
 
 def _is_local(config: ProviderConfig) -> bool:
-    return config.protocol is ProviderProtocol.OLLAMA or is_loopback_endpoint(config.base_url)
+    return config.protocol in {ProviderProtocol.OLLAMA, ProviderProtocol.QVAC} or is_loopback_endpoint(config.base_url)
 
 
 def _local_server_hint(config: ProviderConfig) -> str:
     if config.protocol is ProviderProtocol.OLLAMA:
         return "Ensure Ollama is running and accessible."
+    if config.protocol is ProviderProtocol.QVAC:
+        return "Ensure the optional QVAC local server is running and accessible."
     return "Ensure the local model server (for example llama.cpp or LM Studio) is running."
 
 

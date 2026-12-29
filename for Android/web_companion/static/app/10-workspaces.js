@@ -77,6 +77,7 @@
     const current = workspaces.find(item => item.id === currentWorkspaceId);
     elements.menuWorkspaceSummary.textContent = current?.name || t("默认工作区");
     elements.workspaceTitleText.textContent = current?.name || t("本机工作区");
+    if (typeof renderWorkspaceSheetChip === "function") renderWorkspaceSheetChip();
     renderDrawer();
     elements.workspacesList.replaceChildren();
     for (const workspace of workspaces) {

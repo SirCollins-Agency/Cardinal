@@ -574,6 +574,8 @@ strong { font-weight: 600; }
 .exec-mode[data-mode="answer"][aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
 .exec-mode[data-mode="act"][aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-soft-text); }
 .exec-mode:disabled { opacity: .5; }
+.context-mode { display: grid; gap: 6px; margin: 10px 0 12px; }
+.context-mode .exec-mode-control { width: fit-content; }
 .context-chip { max-width: 138px; }
 .context-chip[data-consent="true"] { border-color: transparent; background: var(--accent-soft); color: var(--accent-soft-text); }
 .context-chip[data-consent="true"] svg { color: var(--accent-soft-text); }
@@ -2472,3 +2474,85 @@ body.elder-mode #appShell { display: none; }
 .attachment-suggestions[hidden] { display: none; }
 .attachment-suggestions .suggestion-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 11px; font-size: 13px; }
 .attachment-suggestions .suggestion-chip svg { width: 15px; height: 15px; }
+
+/* ---- Workspace sheet (app/12-workspace-sheet.js) --------------------------------------------- */
+#workspaceSheet { position: fixed; inset: 0; z-index: 35; }
+#workspaceSheetBackdrop { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: var(--scrim); cursor: default; }
+#workspaceSheetPanel {
+  position: absolute; left: 0; right: 0; bottom: -40px; display: grid; gap: 14px; width: 100%; max-width: 520px;
+  max-height: 86dvh; margin: 0 auto; padding: 8px 18px calc(58px + env(safe-area-inset-bottom)); overflow-y: auto;
+  border-radius: 26px 26px 0 0; background: var(--surface); box-shadow: var(--shadow-3);
+}
+#workspaceSheet:not([hidden]) #workspaceSheetPanel { animation: workspace-sheet-enter 220ms var(--ease-out); }
+#workspaceSheet:not([hidden]) #workspaceSheetBackdrop { animation: settings-backdrop-enter 180ms ease-out; }
+@keyframes workspace-sheet-enter { from { transform: translateY(100%); } to { transform: none; } }
+:root[data-motion="reduced"] #workspaceSheet:not([hidden]) #workspaceSheetPanel,
+:root[data-motion="reduced"] #workspaceSheet:not([hidden]) #workspaceSheetBackdrop { animation: none; }
+:root[data-style="glass"] #workspaceSheetPanel { background: var(--glass-fill-strong, var(--surface)); }
+@media (prefers-reduced-motion: reduce) { #workspaceSheet:not([hidden]) #workspaceSheetPanel, #workspaceSheet:not([hidden]) #workspaceSheetBackdrop { animation: none; } }
+.workspace-chip { max-width: 42vw; }
+.workspace-sheet-list { display: grid; gap: 6px; }
+.workspace-sheet-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 8px 12px; text-align: left;
+  color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+.workspace-sheet-row[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.workspace-sheet-row > span:first-child { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; }
+.workspace-sheet-row strong, .workspace-sheet-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-sheet-row strong { font-size: 14px; font-weight: 600; }
+.workspace-sheet-row small { color: var(--text-2); font-size: 12px; }
+.workspace-sheet-row > span:last-child { flex: 0 0 auto; color: var(--accent); }
+.workspace-sheet-row svg { width: 18px; height: 18px; }
+.workspace-folder-row { display: flex; align-items: center; gap: 6px; }
+.workspace-folder-row input { flex: 1 1 auto; min-width: 0; }
+.workspace-folder-row .icon-button { flex: 0 0 auto; }
+
+/* ---- Approval risk and audit trail (app/70-tasks.js) ----------------------------------------- */
+.approval-risk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; font-size: 12.5px; }
+.approval-risk-level { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; font-weight: 650; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); }
+.approval-risk[data-level="low"] .approval-risk-level { background: var(--success-soft); color: var(--success); }
+.approval-risk[data-level="medium"] .approval-risk-level { background: var(--warning-soft); color: var(--warning); }
+.approval-risk[data-level="high"] .approval-risk-level { background: var(--danger-soft); color: var(--danger); }
+.approval-risk-undo { color: var(--text-2); }
+.approval-risk-undo[data-undoable="false"] { color: var(--danger); }
+.approval-preview {
+  max-height: 96px; margin: 0 0 8px; padding: 8px 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 12px/1.5 var(--font-mono); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--surface-2);
+}
+.approval-audit-row { align-items: flex-start; }
+.approval-audit-row[data-state="allowed"] > span > strong, .approval-audit-row[data-state="auto"] > span > strong { color: var(--success); }
+.approval-audit-row[data-state="denied"] > span > strong { color: var(--danger); }
+.approval-audit-row[data-state="pending"] > span > strong { color: var(--warning); }
+.approval-audit-time { flex: 0 0 auto; color: var(--text-3); font-size: 11.5px; white-space: nowrap; }
+
+/* ---- Profile module (app/55-profile.js) ------------------------------------------------------ */
+.user-profile-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.user-profile-identity { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; }
+.user-profile-identity strong { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.user-profile-identity small { overflow: hidden; color: var(--text-2); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.user-profile-avatar {
+  display: inline-grid; flex: 0 0 auto; place-items: center; width: 60px; height: 60px; overflow: hidden;
+  color: #fff; font-size: 20px; font-weight: 650; border-radius: 16px; background: var(--accent);
+}
+.user-profile-avatar-small { width: 36px; height: 36px; font-size: 13px; border-radius: 10px; }
+.user-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.user-profile-switcher { display: grid; gap: 6px; margin-bottom: 12px; }
+.user-profile-choice {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; text-align: left;
+  color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+.user-profile-choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.user-profile-choice > span:last-child { display: grid; min-width: 0; gap: 1px; }
+.user-profile-choice strong, .user-profile-choice small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-profile-choice strong { font-size: 14px; }
+.user-profile-choice small { color: var(--text-2); font-size: 12px; }
+.user-profile-avatar-editor { display: grid; gap: 8px; margin-top: 6px; }
+.user-profile-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.user-profile-preset { width: 30px; height: 30px; padding: 0; border: 2px solid transparent; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--surface); }
+.user-profile-preset[aria-checked="true"] { border-color: var(--text); }
+.user-profile-avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.user-profile-upload { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.user-profile-upload svg { width: 17px; height: 17px; }
+.user-profile-crop { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.user-profile-crop canvas { width: min(100%, 240px); height: auto; aspect-ratio: 1; justify-self: center; touch-action: none; border-radius: 14px; cursor: grab; background: #111; }
+.user-profile-crop canvas:active { cursor: grabbing; }

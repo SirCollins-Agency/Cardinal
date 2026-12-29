@@ -18,6 +18,66 @@
     replace_skill: (text) => t("替换你已有的技能：{0}", text),
   };
 
+  const approvalRiskLabels = { low: () => t("低风险"), medium: () => t("中风险"), high: () => t("高风险") };
+
+  function renderApprovalRisk(approval) {
+    const details = approval?.details || {};
+    const risk = details.risk && typeof details.risk === "object" ? details.risk : null;
+    if (!risk) {
+      elements.approvalRisk.hidden = true;
+      elements.approvalPreview.hidden = true;
+      return;
+    }
+    const level = Object.prototype.hasOwnProperty.call(approvalRiskLabels, risk.level) ? risk.level : "medium";
+    elements.approvalRisk.hidden = false;
+    elements.approvalRisk.dataset.level = level;
+    elements.approvalRiskLevel.textContent = approvalRiskLabels[level]();
+    if (typeof risk.undo === "boolean") {
+      elements.approvalRiskUndo.hidden = false;
+      elements.approvalRiskUndo.textContent = risk.undo
+        ? t("可在任务记录中撤销")
+        : t("无法自动撤销，请确认后再批准");
+      elements.approvalRiskUndo.dataset.undoable = String(risk.undo);
+    } else {
+      elements.approvalRiskUndo.hidden = true;
+    }
+    if (typeof risk.preview === "string" && risk.preview.trim()) {
+      elements.approvalPreview.hidden = false;
+      elements.approvalPreview.textContent = t("预览：{0}", risk.preview);
+    } else {
+      elements.approvalPreview.hidden = true;
+    }
+  }
+
+  function applyApprovalScopes(approval, changed) {
+    const select = elements.approvalScopeSelector;
+    const details = approval.details || {};
+    const risk = details.risk && typeof details.risk === "object" ? details.risk : null;
+    const allowedScopes = Array.isArray(risk?.scopes) ? risk.scopes : null;
+    const onceOnly = details.tool === "notification_reply";
+    // Deleting files, memory, operating other apps, removing an app: never for the whole conversation.
+    const askEach = askEachTools.has(details.tool);
+    for (const option of select.options) {
+      option.disabled = false;
+      if (option.value === "always") option.hidden = option.disabled = approval.kind !== "egress";
+      if (approval.kind === "tool" && allowedScopes && !allowedScopes.includes(option.value)) option.disabled = true;
+    }
+    const sessionOption = select.querySelector('option[value="session"]');
+    if (sessionOption && askEach) sessionOption.disabled = true;
+    if (onceOnly) {
+      select.value = "once";
+      select.disabled = true;
+      return;
+    }
+    select.disabled = false;
+    if (changed) select.value = approval.kind === "egress" ? "always" : "once";
+    if (askEach && select.value === "session") select.value = "once";
+    if (select.selectedOptions?.[0]?.disabled || select.options[select.selectedIndex]?.disabled) {
+      const fallback = [...select.options].find(option => !option.disabled && !option.hidden && option.value !== "always");
+      if (fallback) select.value = fallback.value;
+    }
+  }
+
   function showApproval(approval) {
     if (approval && activeTask?.resolvedApprovals.has(approval.request_id)) approval = null;
     const changed = approval?.request_id !== pendingApproval?.request_id;
@@ -34,21 +94,14 @@
         : approval.kind === "egress" ? t("网络访问审批") : t("工具审批");
       elements.approvalDetail.textContent = approvalText(approval);
       elements.approvalDetail.dataset.kind = approval.kind || "";
+      renderApprovalRisk(approval);
       // Sending to the model provider the user set up: by default it stops asking for that service
       // (every conversation asked before). Tools keep "once" as the default.
-      const always = elements.approvalScopeSelector.querySelector('option[value="always"]');
-      always.hidden = always.disabled = approval.kind !== "egress";
-      if (changed) elements.approvalScopeSelector.value = approval.kind === "egress" ? "always" : "once";
-      // A reply sent as the user is approved one at a time (the engine ignores a wider scope too).
-      const onceOnly = approval.details?.tool === "notification_reply";
-      if (onceOnly) elements.approvalScopeSelector.value = "once";
-      elements.approvalScopeSelector.disabled = onceOnly;
-      // Deleting files, memory, operating other apps, removing an app: never for the whole conversation.
-      const askEach = askEachTools.has(approval.details?.tool);
-      const sessionOption = elements.approvalScopeSelector.querySelector('option[value="session"]');
-      if (sessionOption) sessionOption.disabled = askEach;
-      if (askEach && elements.approvalScopeSelector.value === "session") elements.approvalScopeSelector.value = "once";
+      applyApprovalScopes(approval, changed);
       if (changed && !elderShown()) announce(t("需要你批准：{0}", elements.approvalTitle.textContent));
+    } else {
+      elements.approvalRisk.hidden = true;
+      elements.approvalPreview.hidden = true;
     }
     elderApproval(approval);
   }
@@ -860,3 +913,87 @@
   // A conversation still named "新会话" takes its first instruction as its name, so the list stays readable.
   // Stored titles are compared raw: a conversation created in any language counts as untitled.
   const placeholderTitles = new Set(["", ...defaultSessionTitles, "New session", "New conversation"]); // i18n-ignore: stored data
+
+  // ---- Approval audit trail (settingsPermission) ------------------------------------------------
+  // Recent approval requests, decisions and automatic allowances from the session event stores.
+  // Kept on this phone only; shown so the user can check what the agent asked for or did.
+  let approvalAuditGeneration = 0;
+  const approvalAutoScopeLabels = { once: () => t("仅此次"), session: () => t("本会话"), task: () => t("本任务内都允许"), always: () => t("以后都允许发给这个服务商") };
+
+  function approvalAuditSummary(event) {
+    const data = event.data && typeof event.data === "object" ? event.data : {};
+    const details = data.details && typeof data.details === "object" ? data.details : {};
+    const kind = data.kind || details.kind || "";
+    const tool = details.tool || data.tool || "";
+    const endpoint = details.endpoint || data.endpoint || "";
+    let subject = tool ? (toolTitles[tool] || tool) : endpoint;
+    if (!subject && data.subject) subject = String(data.subject);
+    if (!subject) subject = kind === "egress" ? t("发送到模型服务商") : t("工具操作");
+    const scope = approvalAutoScopeLabels[data.scope] ? approvalAutoScopeLabels[data.scope]() : "";
+    if (event.type === "approval.requested") {
+      const risk = details.risk && typeof details.risk === "object" ? details.risk : null;
+      const level = risk && approvalRiskLabels[risk.level] ? approvalRiskLabels[risk.level]() : "";
+      return {
+        title: t("请求批准"),
+        detail: [subject, level].filter(Boolean).join(t(" · ")),
+        state: "pending",
+      };
+    }
+    if (event.type === "approval.resolved") {
+      const allowed = data.allowed === true;
+      return {
+        title: allowed ? t("已批准") : t("已拒绝"),
+        detail: [subject, scope].filter(Boolean).join(t(" · ")),
+        state: allowed ? "allowed" : "denied",
+      };
+    }
+    const allowed = data.allowed !== false;
+    return {
+      title: data.elder ? t("长辈模式自动处理") : (allowed ? t("自动放行") : t("自动拒绝")),
+      detail: [subject, scope].filter(Boolean).join(t(" · ")),
+      state: allowed ? "auto" : "denied",
+    };
+  }
+
+  function renderApprovalAudit(events) {
+    const list = elements.approvalAuditList;
+    if (!list) return;
+    list.replaceChildren();
+    for (const event of events) {
+      const summary = approvalAuditSummary(event);
+      const row = document.createElement("div");
+      row.className = "management-row approval-audit-row";
+      row.dataset.state = summary.state;
+      const text = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = summary.title;
+      const detail = document.createElement("small");
+      detail.textContent = summary.detail;
+      text.append(title, detail);
+      const time = document.createElement("small");
+      time.className = "approval-audit-time";
+      const when = event.created_at ? new Date(event.created_at) : null;
+      time.textContent = when && Number.isFinite(when.getTime()) ? when.toLocaleString(locale) : "";
+      row.append(text, time);
+      list.append(row);
+    }
+  }
+
+  async function loadApprovalAudit() {
+    if (!elements.approvalAuditList) return;
+    const generation = ++approvalAuditGeneration;
+    pageStatus(elements.approvalAuditStatus, t("读取中..."));
+    try {
+      const data = await apiJson("/mobile/approvals/audit?limit=100");
+      if (disposed || generation !== approvalAuditGeneration) return;
+      const events = Array.isArray(data.events) ? data.events : [];
+      renderApprovalAudit(events);
+      pageStatus(elements.approvalAuditStatus, events.length ? "" : t("还没有审批记录"));
+    } catch (error) {
+      if (disposed || generation !== approvalAuditGeneration) return;
+      renderApprovalAudit([]);
+      pageStatus(elements.approvalAuditStatus, t("读取审批记录失败: {0}", error.message), true);
+    }
+  }
+
+  elements.btnApprovalAuditRefresh?.addEventListener("click", () => { void loadApprovalAudit(); });

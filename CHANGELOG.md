@@ -1,5 +1,90 @@
 # Changelog
 
+## 2.4.0 — 2026-12-29
+
+Cardinal 2.4.0 (`com.origin.cardinal`, versionCode 20400) turns Cardinal into one neutral
+chat/agent surface: choose or import a model, type immediately, work without a workspace gate,
+and ask for workspace or knowledge work mid-conversation. It adds a local-first Profile module,
+risk-aware approvals with audit, first-prompt latency and prompt-stability fixes, an optional
+QVAC local provider adapter, and automatic latest-APK publication with a verified debug-signed
+fallback when release signing secrets are absent. It upgrades 2.3.0 in place.
+
+### English
+
+- **Neutral General mode:** `Mode.GENERAL` is the default for new sessions in the core service,
+  gateway runtime, Android gateway and local adapter; existing `Mode.CODING`/`RESEARCH`/`TASK`
+  paths stay compatible. The composer no longer shows a prominent Answer/Plan/Act switch; those
+  remain optional execution constraints (read-only or plan-first) in the context sheet with the
+  existing `plan_mode`/`answer_mode` payloads and events preserved.
+- **Immediate start and prompt stability:** `PromptAssembler` renders each section and dynamic
+  context once instead of twice; workspace prompt-context discovery is cached briefly with an
+  invalidation helper; the Android runner overlaps artifact baseline scanning and knowledge
+  retrieval with off-loop prompt-section preparation; the Android system suffix is compacted and
+  a neutral General persona replaces mode-specific instructions. The frozen-prompt cache now
+  handles profile-section updates and removal as context notes.
+- **Workspace without ceremony:** a composer workspace chip and dedicated workspace sheet let the
+  user switch or create a workspace mid-chat through the existing catalog/session bridge, keeping
+  the default workspace usable out of the box. AnythingLLM-style workspace/knowledge onboarding
+  and citations are layered on the existing knowledge, workspace and session-meta architecture.
+- **Profile module:** local-first `profile/profile-v1.json` storage with up to 20 profiles,
+  avatar import/crop, seven colour presets and initials fallback, display name/role/bio,
+  response style/tone/language preferences, privacy settings (`local_only`,
+  `include_in_prompts`, `profile_scoped_memory`), profile switching, and `GET`/`POST` management
+  routes. Profile details enter the prompt only with explicit consent and never under
+  `local_only`; profile-scoped memory separates phone notes per active profile when enabled.
+- **Risk-aware approvals and audit:** approval requests include risk level, undoability, a short
+  preview and allowed scopes (`once`/`task` for high risk, `once`/`session`/`task` otherwise);
+  the UI explains risk and restricts scope choices, and Execution permission shows an approval
+  audit log from session events (`approval.requested`, `approval.resolved`,
+  `mobile.approval.auto`).
+- **Optional QVAC adapter:** QVAC is an optional `qvac` provider protocol backed by the existing
+  OpenAI-compatible transport, defaulting to `http://127.0.0.1:11435/v1` with keyless loopback
+  model listing and a built-in profile; Android setup mirrors it. No QVAC SDK/binary or licensing
+  payload is bundled, llama.cpp remains the native runtime, and packaging/licence/performance
+  audits are in `docs/QVAC.md`.
+- **Localization and tests:** new workspace, approval and profile strings are localized across
+  English, Simplified/Traditional Chinese, Japanese and Korean; the Cardinal Python suite now has
+  114 tests including mode defaults, single prompt render, TTL cache, profile store/routes,
+  profile-scoped memory, approval risk/audit and QVAC adapter coverage.
+- **Release automation:** main-branch pushes and `workflow_dispatch` now build and publish the
+  latest APK to GitHub Releases; release signing is used when all four signing secrets are
+  configured, otherwise a debug-signed APK is verified with `apksigner` and published as a
+  documented fallback for manual installation.
+
+### 中文
+
+- **中性的“通用”模式：** 核心服务、网关运行时、Android 网关和本地适配器的新会话默认使用
+  `Mode.GENERAL`，同时保留原有 `Mode.CODING`/`RESEARCH`/`TASK` 路径兼容。输入区不再突出显示
+  回答/计划/执行切换，这些改为上下文面板中的可选执行约束（只读或先计划），并保持已有
+  `plan_mode`/`answer_mode` 载荷与事件。
+- **立即开始与提示词稳定：** `PromptAssembler` 每段与动态上下文只渲染一次；工作区提示词
+  发现增加短暂缓存和清理接口；Android 运行器把产物基线扫描、知识检索与在线程外生成的提示词
+  分段并行；Android 系统提示更紧凑，并以中性“通用”人设替代按模式的说明。冻结提示词缓存
+  新增资料段更新与移除附注。
+- **免仪式感的工作区：** 输入区工作区标签与独立工作区面板通过现有工作区目录/会话桥接，在
+  对话中切换或创建工作区；默认工作区开箱可用。工作区/知识引导与引用沿用现有知识库、工作区
+  和会话元数据架构。
+- **资料模块：** 本地优先的 `profile/profile-v1.json` 存储，最多 20 份资料，支持头像导入/
+  裁剪、七种配色预设与姓名首字母回退、显示名/角色/简介、回复风格/语气/语言偏好、隐私设置
+  （`local_only`、`include_in_prompts`、`profile_scoped_memory`）、资料切换以及管理和查询
+  路由。资料内容仅在明确同意后进入提示词，本地专用时绝不发送；开启“按资料分开保存记忆”后
+  手机记忆按当前资料隔离。
+- **风险感知的审批与审计：** 审批请求附带风险等级、是否可撤销、简短预览和可用范围（高风险
+  仅 `once`/`task`，其余为 `once`/`session`/`task`）；界面说明风险并限制可选范围，“执行
+  权限”页显示来自会话事件的审批审计记录。
+- **可选 QVAC 适配器：** QVAC 作为可选的 `qvac` 服务商协议接入现有 OpenAI 兼容传输，默认
+  `http://127.0.0.1:11435/v1`，本机回环免密钥并可拉取模型列表，内置服务商配置，Android
+  端同步支持。不捆绑 QVAC SDK/二进制或许可内容，原生运行时仍是 llama.cpp；打包、许可与性能
+  评估见 `docs/QVAC.md`。
+- **本地化与测试：** 新增工作区、审批与资料文案已同步英文、简体/繁体中文、日文和韩文；
+  Cardinal Python 测试共 114 项，覆盖模式默认值、单次提示词渲染、TTL 缓存、资料存储与路由、
+  按资料隔离记忆、审批风险/审计和 QVAC 适配器。
+- **发布自动化：** main 分支推送与 `workflow_dispatch` 会自动构建并发布最新 APK 到 GitHub
+  Releases；配置齐四个签名密钥时使用正式签名，否则用 `apksigner` 校验调试签名 APK 并作为
+  注明的手动安装回退包发布。
+
+---
+
 ## 2.3.0 — 2026-12-27
 
 Cardinal 2.3.0 (`com.origin.cardinal`, versionCode 20300) makes models easier to find and choose,

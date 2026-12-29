@@ -137,6 +137,7 @@ class Role(StrEnum):
 
 
 class Mode(StrEnum):
+    GENERAL = "general"
     CODING = "coding"
     RESEARCH = "research"
     TASK = "task"
@@ -174,6 +175,7 @@ _CODING_CAPABILITIES = frozenset(
     }
 )
 _MODE_CAPABILITIES = {
+    Mode.GENERAL: _CODING_CAPABILITIES,
     Mode.CODING: _CODING_CAPABILITIES,
     Mode.RESEARCH: _CODING_CAPABILITIES | {Capability.RESEARCH_SOURCE, Capability.CITATION},
     Mode.TASK: _CODING_CAPABILITIES,

@@ -101,13 +101,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+        with:
+          ruby-version: "3.3"
+          bundler: "4.1.4"
+          bundler-cache: true
+          working-directory: "for Android/kotlin_app"
       - name: Validate Fastlane DSL, version metadata and Play listing text
         working-directory: for Android/kotlin_app
         run: |
           ruby -c fastlane/Fastfile
           ruby -c fastlane/Appfile
-          bundle config set --local path vendor/bundle
-          bundle install --jobs 4 --retry 2
           bundle exec fastlane verify
 
   android:
@@ -190,12 +194,14 @@ jobs:
           finally:
               path.unlink(missing_ok=True)
           PY
-      - name: Install Fastlane for optional Google Play bundle
+      - name: Set up Ruby and Fastlane for optional Google Play bundle
         if: github.event_name == 'workflow_dispatch' && inputs.play_track != 'none'
-        working-directory: for Android/kotlin_app
-        run: |
-          bundle config set --local path vendor/bundle
-          bundle install --jobs 4 --retry 2
+        uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+        with:
+          ruby-version: "3.3"
+          bundler: "4.1.4"
+          bundler-cache: true
+          working-directory: "for Android/kotlin_app"
       - name: Build signed release AAB with Fastlane
         if: github.event_name == 'workflow_dispatch' && inputs.play_track != 'none'
         working-directory: for Android/kotlin_app
@@ -238,11 +244,13 @@ jobs:
         run: |
           mkdir -p play-bundle
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name android-play-bundle --dir play-bundle
-      - name: Install Fastlane
-        working-directory: for Android/kotlin_app
-        run: |
-          bundle config set --local path vendor/bundle
-          bundle install --jobs 4 --retry 2
+      - name: Set up Ruby and Fastlane
+        uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+        with:
+          ruby-version: "3.3"
+          bundler: "4.1.4"
+          bundler-cache: true
+          working-directory: "for Android/kotlin_app"
       - name: Upload to Google Play with Fastlane
         working-directory: for Android/kotlin_app
         env:

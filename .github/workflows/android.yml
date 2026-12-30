@@ -101,7 +101,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: "3.3"
           bundler: "4.1.4"
@@ -196,7 +196,7 @@ jobs:
           PY
       - name: Set up Ruby and Fastlane for optional Google Play bundle
         if: github.event_name == 'workflow_dispatch' && inputs.play_track != 'none'
-        uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: "3.3"
           bundler: "4.1.4"
@@ -245,7 +245,7 @@ jobs:
           mkdir -p play-bundle
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name android-play-bundle --dir play-bundle
       - name: Set up Ruby and Fastlane
-        uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: "3.3"
           bundler: "4.1.4"

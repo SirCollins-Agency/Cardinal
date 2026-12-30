@@ -36,9 +36,9 @@ The upstream 2.9.0 runtime is preserved behind the new package and signing ident
 rewritten. The package/namespace moved from `com.agentworkspace.mobile` to
 `com.origin.cardinal`; JNI symbols, resource paths, updater URLs and issue links were renamed.
 A few internal wire identifiers are intentionally retained for compatibility (for example the
-pairing URI scheme and mDNS service type documented in the desktop-pairing docs). Cardinal 2.4.0
+pairing URI scheme and mDNS service type documented in the desktop-pairing docs). Cardinal 2.5.0
 keeps Cardinal 1.0.0's package and signing key, so it upgrades earlier Cardinal releases in place
-and installs side by side with upstream builds. In 2.4.0 the WebView UI presents one neutral
+and installs side by side with upstream builds. In 2.5.0 the WebView UI presents one neutral
 General-default chat/agent surface: read-only and plan-first remain optional constraints in the
 context sheet, a workspace chip opens a mid-chat workspace sheet, approvals show risk previews and
 scoped consent with an audit log, and the Profile page manages local-first identities, avatars,
@@ -46,7 +46,9 @@ preferences and privacy. Session context still lives in `session-meta.json` and 
 with consent; profile details are stored in `profile/profile-v1.json` and appended only with
 explicit consent (and never when local-only is on); optional profile-scoped memory separates
 phone notes per active profile when enabled. The unified model path keeps provider profiles plus
-downloaded/imported GGUF models; optional QVAC is a loopback OpenAI-compatible provider adapter
+downloaded/imported GGUF models; the Ambient Scene Manager selects exactly one T0–T3 scene with a circuit breaker and poster
+continuity, the Profile module adds layered local identities/presence and a separate assistant
+identity, and optional QVAC is a loopback OpenAI-compatible provider adapter
 (`qvac`, see [QVAC.md](QVAC.md)) behind the same provider interface, not a replacement for the
 native llama.cpp runtime.
 
@@ -104,9 +106,12 @@ stores credential references, not raw keys.
   - `android`: installs Android SDK/NDK/CMake and Rust Android targets, prepares pinned inputs,
     builds debug APK, asserts both `arm64-v8a` and `x86_64` `libcardinal_core.so` entries, runs
     Kotlin JVM tests, optionally builds the signed release, uploads artifacts.
+  - `fastlane`: validates Fastlane DSL, release metadata and Play listing text.
+  - `play` (`workflow_dispatch` only, credential-gated): uploads a signed AAB to a selected Google
+    Play track; pushes never upload to Play.
   - `release` (main pushes and `workflow_dispatch`): selects the signed release APK when the
     signing secrets are configured, otherwise the debug-signed build; verifies the APK with
-    `apksigner`, computes SHA-256/size, and creates or updates the `v2.4.0` GitHub Release with
+    `apksigner`, computes SHA-256/size, and creates or updates the `v2.5.0` GitHub Release with
     `Cardinal-android.apk` so the README download link always resolves to the latest build.
 - Local host runs cannot build the APK without Android SDK/Gradle; see [RELEASE.md](RELEASE.md).
 

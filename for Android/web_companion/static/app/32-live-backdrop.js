@@ -27,6 +27,7 @@
   let liveColors = null;
   let liveLastTouch = Date.now();
   let liveProbed = false; // the frame check runs once per page load
+  let liveLight = false;
 
   let liveHardwareOk = null;
   function liveHardware() {
@@ -45,8 +46,11 @@
 
   function liveWanted() {
     const root = document.documentElement;
+    if (typeof sceneAllowsLive === "function" && !sceneAllowsLive()) return false;
     return preferences.liveBackdrop !== false && root.dataset.style === "glass" && liveFieldPresets.has(root.dataset.backdrop)
-      && !studioBackdropShown() && liveMotionAllowed() && liveHardware() && !readStorage(liveSlowKey, false)
+      && !studioBackdropShown() && liveMotionAllowed()
+      && (liveHardware() || (typeof sceneLightHardware === "function" && sceneLightHardware()))
+      && !readStorage(liveSlowKey, false) && !(typeof sceneCircuitOpen === "function" && sceneCircuitOpen("live"))
       && document.visibilityState !== "hidden" && Date.now() - liveLastTouch < liveIdleMs;
   }
 
@@ -91,9 +95,9 @@
 
   function liveTick() {
     liveTimer = 0;
-    if (!liveWanted()) { syncLiveBackdrop(); return; }
+    if (!liveWanted()) { if (typeof syncSceneManager === "function") syncSceneManager("live-idle"); else syncLiveBackdrop(); return; }
     drawLive(performance.now());
-    liveTimer = window.setTimeout(liveTick, liveStepMs);
+    liveTimer = window.setTimeout(liveTick, liveLight ? 420 : liveStepMs);
   }
 
   // For three seconds animation frames are counted while it draws: they should come at the screen's
@@ -105,9 +109,10 @@
       times.push(now);
       if (now - times[0] < 3000) { window.requestAnimationFrame(step); return; }
       const gaps = times.slice(1).map((time, index) => time - times[index]).sort((a, b) => a - b);
-      if (gaps.length && gaps[Math.floor(gaps.length / 2)] > 25) {
+      if (gaps.length && gaps[Math.floor(gaps.length / 2)] > (liveLight ? 34 : 25)) {
         writeStorage(liveSlowKey, true);
-        syncLiveBackdrop();
+        if (typeof reportSceneFailure === "function") reportSceneFailure("live", "slow-frames");
+        else syncLiveBackdrop();
       }
     };
     window.requestAnimationFrame(step);
@@ -116,18 +121,23 @@
   function syncLiveBackdrop() {
     if (disposed) return;
     const on = liveWanted();
+    liveLight = typeof sceneIsLightTier === "function" && sceneIsLightTier();
     document.documentElement.dataset.live = on ? "on" : "off";
     if (on) {
       liveColors = readLiveColors();
-      const width = Math.max(48, Math.round(window.innerWidth / 6));
-      const height = Math.max(96, Math.round(window.innerHeight / 6));
+      const divisor = liveLight ? 12 : 6;
+      const width = Math.max(36, Math.round(window.innerWidth / divisor));
+      const height = Math.max(64, Math.round(window.innerHeight / divisor));
       if (liveCanvas.width !== width || liveCanvas.height !== height) { liveCanvas.width = width; liveCanvas.height = height; }
       if (!liveTimer) {
         drawLive(performance.now());
-        liveTimer = window.setTimeout(liveTick, liveStepMs);
+        if (typeof clearScenePoster === "function") clearScenePoster();
+        liveTimer = window.setTimeout(liveTick, liveLight ? 420 : liveStepMs);
         if (!liveProbed) { liveProbed = true; probeLive(); }
       }
     } else if (liveTimer) {
+      // Keep the last frame as a poster while the live field pauses for a reply, a call or memory.
+      if (typeof captureScenePoster === "function") captureScenePoster(liveCanvas);
       window.clearTimeout(liveTimer);
       liveTimer = 0;
     }
@@ -135,7 +145,7 @@
   }
 
   function renderLiveSetting() {
-    const hardware = liveHardware();
+    const hardware = (typeof sceneLiveHardware === "function" ? sceneLiveHardware() : liveHardware());
     const slow = !!readStorage(liveSlowKey, false);
     liveToggle.disabled = !hardware;
     liveToggle.checked = hardware && !slow && preferences.liveBackdrop !== false;
@@ -144,24 +154,33 @@
       : !liveFieldPresets.has(document.documentElement.dataset.backdrop) ? t("这个背景没有动态效果。")
       : studioBackdropShown() ? t("工作室当背景时，颜色在它后面，不流动。")
       : !liveMotionAllowed() ? t("动画设为精简或关闭时，背景不流动。")
+      : liveLight ? t("这台手机使用轻盈动态背景：颜色缓慢变化，画面更小、更省电。")
       : t("背景的颜色缓慢流动，耗电略多；一段时间不操作会停下。");
+    if (typeof renderLivingBackgroundSetting === "function") renderLivingBackgroundSetting();
   }
 
   liveToggle.addEventListener("change", () => {
     preferences.liveBackdrop = liveToggle.checked;
-    if (liveToggle.checked) { writeStorage(liveSlowKey, false); liveProbed = false; }
+    preferences.livingBackground = liveToggle.checked ? (preferences.studioBackdrop !== false ? "auto" : "live") : (preferences.studioBackdrop !== false ? "studio" : "static");
+    if (liveToggle.checked) {
+      writeStorage(liveSlowKey, false); liveProbed = false;
+      if (typeof resetSceneCircuit === "function") resetSceneCircuit("live");
+    }
     writeStorage(settingsKey, preferences);
     liveLastTouch = Date.now();
-    syncLiveBackdrop();
+    if (typeof syncSceneManager === "function") syncSceneManager("live-toggle"); else syncLiveBackdrop();
   });
   // A touch wakes it after the idle stop.
   for (const type of ["pointerdown", "keydown", "wheel"]) {
     window.addEventListener(type, () => {
       liveLastTouch = Date.now();
-      if (!liveTimer && liveWanted()) syncLiveBackdrop();
+      if (!liveTimer && liveWanted()) { if (typeof syncSceneManager === "function") syncSceneManager("live-touch"); else syncLiveBackdrop(); }
     }, { capture: true, passive: true });
   }
-  document.addEventListener("visibilitychange", () => { liveLastTouch = Date.now(); syncLiveBackdrop(); });
+  document.addEventListener("visibilitychange", () => {
+    liveLastTouch = Date.now();
+    if (typeof syncSceneManager === "function") syncSceneManager("visibility"); else syncLiveBackdrop();
+  });
   window.addEventListener("resize", () => { if (liveTimer) syncLiveBackdrop(); });
-  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => syncLiveBackdrop());
-  window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", () => syncLiveBackdrop());
+  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => { if (typeof syncSceneManager === "function") syncSceneManager("theme"); else syncLiveBackdrop(); });
+  window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", () => { if (typeof syncSceneManager === "function") syncSceneManager("motion"); else syncLiveBackdrop(); });

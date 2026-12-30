@@ -89,6 +89,17 @@
           if (task.send) void sendPrompt();
         }));
       }
+      if (typeof loadCapabilities === "function") void loadCapabilities();
+      const capabilities = typeof capabilityEntries === "function" ? capabilityEntries() : [];
+      for (const entry of capabilities.filter((item) => `${item.id} ${item.label} ${item.detail}`.toLowerCase().includes(query)).slice(0, 12)) {
+        rows.push(mentionRow(entry.glyph, `/${entry.id}  ${entry.label}`, entry.available ? entry.detail : (entry.reason || t("这个能力现在不可用")), () => {
+          if (!entry.available) { notice(entry.reason || t("这个能力现在不可用"), "info"); return; }
+          if (entry.id === "share") { closeMentions(); shareCurrentCapability(); return; }
+          replaceToken(token, entry.prompt);
+          closeMentions();
+          if (entry.id === "screen" || entry.id === "screenshot") { /* stays in the composer for review */ }
+        }));
+      }
       const flows = await workflowItems();
       if (mentionState !== state) return;
       for (const flow of flows.filter((item) => String(item.name || "").toLowerCase().includes(query)).slice(0, 20)) {

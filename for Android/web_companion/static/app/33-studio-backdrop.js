@@ -31,8 +31,11 @@
 
   function studioBackdropWanted() {
     const root = document.documentElement;
+    if (typeof sceneAllowsStudio === "function" && !sceneAllowsStudio()) return false;
+    if (typeof sceneMotionAllowed === "function" && !sceneMotionAllowed()) return false;
     return preferences.studioBackdrop !== false && root.dataset.style === "glass" && studioBackdropPresets.has(root.dataset.backdrop)
-      && !elderShown() && liveHardware() && !backdropFailed && !readStorage(studioSlowKey, false);
+      && !elderShown() && liveHardware() && !backdropFailed && !readStorage(studioSlowKey, false)
+      && !(typeof sceneCircuitOpen === "function" && sceneCircuitOpen("studio"));
   }
 
   /** The studio is behind the conversation now (drawn, not only wanted). */
@@ -59,7 +62,9 @@
       if (!backdropScene && !backdropLoading && !backdropTimer) backdropTimer = window.setTimeout(startBackdrop, studioBackdropDelayMs);
     }
     document.documentElement.dataset.studioBackdrop = studioBackdropShown() ? "on" : "off";
-    studioViewButton.hidden = !studioBackdropShown();
+    // Studio stays discoverable in general mode even when the ambient scene is calmer; opening it
+    // in full view is an explicit user action (T3 interactive).
+    studioViewButton.hidden = typeof elderShown === "function" && elderShown();
     renderStudioBackdropSetting();
   }
 
@@ -77,9 +82,10 @@
       // Behind every conversation by default: only where the GPU draws it.
       backdropScene = studio.createStudioScene($("studioBackdropStage"), $("studioBackdropOverlay"), { ...look, requireGpu: true }, { pick: studioPick, pickFloor: studioPickFloor }, "backdrop");
     } catch {
-      // No WebGL, WebGL drawn in software, or the scene failed: the colour field for this run.
+      // No WebGL, WebGL drawn in software, or the scene failed: fall back down the ladder.
       backdropFailed = true;
       backdropScene = null;
+      if (typeof reportSceneFailure === "function") reportSceneFailure("studio", "create-failed");
     } finally {
       backdropLoading = false;
     }
@@ -90,9 +96,8 @@
       window.requestAnimationFrame(() => { studioBackdropHost.dataset.ready = String(!!backdropScene); });
       if (!studioProbed) { studioProbed = true; window.setTimeout(probeStudio, studioProbeDelayMs); }
     }
-    syncStudioBackdrop();
-    // The colour field's drift stops under the studio, and starts again without it.
-    syncLiveBackdrop();
+    if (typeof syncSceneManager === "function") syncSceneManager("studio-started");
+    else { syncStudioBackdrop(); syncLiveBackdrop(); }
   }
 
   // For three seconds the studio draws as while someone walks and animation frames are counted: they
@@ -112,8 +117,8 @@
       if (document.visibilityState === "hidden" || gaps[gaps.length - 1] > 1000) { studioProbed = false; return; }
       if (gaps.length && gaps[Math.floor(gaps.length / 2)] > 25) {
         writeStorage(studioSlowKey, true);
-        syncStudioBackdrop();
-        syncLiveBackdrop();
+        if (typeof reportSceneFailure === "function") reportSceneFailure("studio", "slow-frames");
+        else { syncStudioBackdrop(); syncLiveBackdrop(); }
       }
     };
     window.requestAnimationFrame(step);
@@ -127,6 +132,7 @@
     studioBackdropHost.setAttribute("aria-hidden", String(!viewing));
     document.documentElement.dataset.studioView = String(viewing);
     backdropScene.setMode(viewing ? "room" : "backdrop");
+    if (typeof syncSceneManager === "function") syncSceneManager(viewing ? "studio-interactive" : "studio-ambient");
   }
 
   function renderStudioBackdropSetting() {
@@ -144,10 +150,14 @@
   studioViewButton.addEventListener("click", () => { void openStudio(); });
   studioBackdropToggle.addEventListener("change", () => {
     preferences.studioBackdrop = studioBackdropToggle.checked;
-    if (studioBackdropToggle.checked) { writeStorage(studioSlowKey, false); studioProbed = false; }
+    preferences.livingBackground = studioBackdropToggle.checked ? (preferences.liveBackdrop !== false ? "auto" : "studio") : (preferences.liveBackdrop !== false ? "live" : "static");
+    if (studioBackdropToggle.checked) {
+      writeStorage(studioSlowKey, false); studioProbed = false; backdropFailed = false;
+      if (typeof resetSceneCircuit === "function") resetSceneCircuit("studio");
+    }
     writeStorage(settingsKey, preferences);
-    syncStudioBackdrop();
-    syncLiveBackdrop();
+    if (typeof syncSceneManager === "function") syncSceneManager("studio-toggle");
+    else { syncStudioBackdrop(); syncLiveBackdrop(); }
   });
-  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => syncStudioBackdrop());
-  window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", () => syncStudioBackdrop());
+  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => { if (typeof syncSceneManager === "function") syncSceneManager("theme"); else syncStudioBackdrop(); });
+  window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", () => { if (typeof syncSceneManager === "function") syncSceneManager("motion"); else syncStudioBackdrop(); });

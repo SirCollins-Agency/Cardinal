@@ -696,9 +696,25 @@
     if (window.AgentStudio) return Promise.resolve(window.AgentStudio);
     if (!studioLoader) studioLoader = new Promise((resolve, reject) => {
       const script = document.createElement("script");
+      let settled = false;
+      const fail = (message) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        script.remove();
+        studioLoader = null;
+        reject(new Error(message));
+      };
+      const timer = window.setTimeout(() => fail("studio timed out"), 20000);
       script.src = `/static/mobile-studio.js?token=${encodeURIComponent(token)}`;
-      script.onload = () => (window.AgentStudio ? resolve(window.AgentStudio) : reject(new Error("studio missing")));
-      script.onerror = () => { studioLoader = null; reject(new Error("studio unavailable")); };
+      script.onload = () => {
+        if (settled) return;
+        if (!window.AgentStudio) { fail("studio missing"); return; }
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(window.AgentStudio);
+      };
+      script.onerror = () => fail("studio unavailable");
       document.head.appendChild(script);
     });
     return studioLoader;

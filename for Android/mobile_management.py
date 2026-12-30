@@ -843,6 +843,14 @@ class MobileManagement:
             from mobile_profile import get_profile_store
 
             return 200, await asyncio.to_thread(get_profile_store(self.data).snapshot)
+        if path == "/mobile/profiles/avatar":
+            from mobile_profile import get_profile_store
+
+            profile_id = query.get("id", [""])[0]
+            size = query.get("size", ["full"])[0]
+            return 200, await asyncio.to_thread(
+                get_profile_store(self.data).avatar_payload, profile_id, size
+            )
         if path == "/mobile/approvals/audit":
             limit = max(1, min(int(query.get("limit", ["100"])[0]), 500))
             return 200, await asyncio.to_thread(self._approval_audit, limit)
@@ -1219,6 +1227,10 @@ class MobileManagement:
                 return 200, await asyncio.to_thread(store.delete, payload)
             if action == "active":
                 return 200, await asyncio.to_thread(store.set_active, payload)
+            if action in ("assistant", "update-assistant"):
+                return 200, await asyncio.to_thread(store.update_assistant, payload)
+            if action in ("presence", "set-presence"):
+                return 200, await asyncio.to_thread(store.set_presence, payload)
             raise KeyError(path)
         if path == "/mobile/backup/create":
             from mobile_backup import backup_jobs

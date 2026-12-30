@@ -67,6 +67,17 @@
     listenAgain();
   }
 
+  // Tapping the mic while a reply is being read interrupts the speech and starts listening.
+  if (typeof bridge?.requestVoiceInput === "function" && $("btnVoiceInput")) {
+    $("btnVoiceInput").hidden = false;
+    $("btnVoiceInput").addEventListener("click", async () => {
+      if (speakingId) await stopReading();
+      if (voiceConversation) { voiceListening = true; bridge.requestVoiceInput(); return; }
+      voiceListening = true;
+      bridge.requestVoiceInput();
+    });
+  }
+
   $("btnVoiceConversation")?.addEventListener("click", () => {
     closeAttachMenu();
     if (voiceConversation) { voiceConversation = false; voiceListening = false; void stopReading(); notice(t("已结束连续语音对话"), "info"); }

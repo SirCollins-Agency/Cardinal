@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.content.res.Configuration
@@ -134,7 +135,7 @@ class WebUiActivity : ComponentActivity() {
             // can come while the page loads again: after Android rebuilt this screen behind the camera
             // or the picker. Kept, and given once the console is there.
             if (name in keptPageEvents) {
-                pendingPageEvents.addLast(name to detail)
+                pendingPageEvents.addLast(Triple(pageGeneration, name, detail))
                 while (pendingPageEvents.size > 8) pendingPageEvents.removeFirst()
             }
             return
@@ -142,14 +143,28 @@ class WebUiActivity : ComponentActivity() {
         webView.evaluateJavascript("window.dispatchEvent(new CustomEvent(${JSONObject.quote(name)}, { detail: $detail }));", null)
     }
     private val keptPageEvents = setOf("agent-pairing-scan", "agent-computer-files", "agent-backup")
-    private val pendingPageEvents = ArrayDeque<Pair<String, JSONObject>>()
+    private val pendingPageEvents = ArrayDeque<Triple<Int, String, JSONObject>>()
+    private var pageGeneration = 1
+    private var pageLoads = 0
+    private var recoveryNotice: JSONObject? = null
+    private var hasResumedOnce = false
 
     private fun deliverPageEvents() {
         if (!::webView.isInitialized || !trustedWorkspacePage) return
         while (pendingPageEvents.isNotEmpty()) {
-            val (name, detail) = pendingPageEvents.removeFirst()
+            val (generation, name, detail) = pendingPageEvents.removeFirst()
+            // Results from an earlier page load are not replayed after a reconnect or reload.
+            if (generation != pageGeneration) continue
             dispatchPageEvent(name, detail)
         }
+    }
+
+    /** Events for the page's own diagnostics; never queued or replayed after a reload. */
+    private fun dispatchLifecycleEvent(name: String, detail: JSONObject = JSONObject()) {
+        if (!::webView.isInitialized || isDestroyed || rendererGone || !trustedWorkspacePage) return
+        val url = webView.url ?: return
+        if (!isTrustedConsoleUrl(url)) return
+        webView.evaluateJavascript("window.dispatchEvent(new CustomEvent(${JSONObject.quote(name)}, { detail: $detail }));", null)
     }
     private var initializationJob: Job? = null
     private val sharedTexts = ArrayDeque<String>()
@@ -891,6 +906,280 @@ class WebUiActivity : ComponentActivity() {
         fileUploadCallback = null
     }
 
+    /**
+     * The renderer crashed or was reclaimed: replace the WebView in place instead of recreating the
+     * activity. The page reloads from the engine; session, drafts and scroll come back from local
+     * storage and the persistent outbox resumes any unfinished send with the same request_id.
+     */
+    private fun recoverFromRendererGone(goneView: WebView?, crashed: Boolean) {
+        if (isFinishing || isDestroyed) return
+        // A late callback from a WebView we already replaced is ignored.
+        if (::webView.isInitialized && goneView != null && goneView !== webView) return
+        trustedWorkspacePage = false
+        rendererGone = true
+        if (goneView != null) {
+            (goneView.parent as? ViewGroup)?.removeView(goneView)
+            runCatching { goneView.destroy() }
+        }
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val background = Color.parseColor(if (dark) "#161C1B" else "#FFFFFF")
+        val replacement = try {
+            buildConsoleWebView(background)
+        } catch (failure: Throwable) {
+            Log.e("AgentWebUI", "Could not rebuild the console WebView", failure)
+            rendererGone = false
+            if (!isFinishing && !isDestroyed) recreate()
+            return
+        }
+        webView = replacement
+        rendererGone = false
+        rootLayout.addView(replacement, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        ViewCompat.requestApplyInsets(rootLayout)
+        val detail = JSONObject()
+            .put("crashed", crashed)
+            .put("mode", "in-place")
+            .put("at", System.currentTimeMillis())
+        recoveryNotice = detail
+        runCatching {
+            File(filesDir, "agent-data/logs/lifecycle.log").apply { parentFile?.mkdirs() }
+                .appendText("${java.time.Instant.now()} renderer recovered in place (crashed=$crashed)\n")
+        }
+        Log.w("AgentWebUI", "Renderer recovered in place (crashed=$crashed)")
+        val expected = loadedEngineToken
+        val current = readServeToken()
+        if (!expected.isNullOrEmpty() && current == expected) {
+            replacement.loadUrl("$baseUrl/console?token=${Uri.encode(expected)}")
+        } else {
+            // The engine changed too: the normal reconnect path starts it and loads the new token.
+            initAndLaunchEngine()
+        }
+    }
+
+    /** Builds the console WebView with its bridge and clients; also used to replace a lost renderer in place. */
+    private fun buildConsoleWebView(startupColor: Int): WebView {
+        val consoleWeb = WebView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            visibility = View.INVISIBLE
+            setBackgroundColor(startupColor)
+        }
+
+        consoleWeb.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            // The console is an app screen, not a document: no pinch zoom (text size is a setting).
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            allowFileAccess = false
+            allowContentAccess = true
+            textZoom = (resources.configuration.fontScale * 100).roundToInt().coerceAtLeast(1)
+        }
+
+        consoleWeb.addJavascriptInterface(NativeJsBridge(
+            this@WebUiActivity,
+            openSettingsAction = { showProviderSettings() },
+            settingsChangedAction = { initAndLaunchEngine(previousEngineToken = ProviderSettingsChange.previousEngineToken()) },
+            requestNotificationPermissionAction = { requestTaskNotificationPermissionOnce() },
+            notificationSettingsChangedAction = { dispatchNotificationSettingsChanged() },
+            requestVoiceInputAction = { launchVoiceInput() },
+            restartEngineAction = { initAndLaunchEngine(restart = true, reason = "restart requested in the app") },
+            appLockAction = { enabled, minutes -> changeAppLock(enabled, minutes) },
+            reconnectEngineAction = { reconnectEngine() },
+            exportLogsAction = { appSupport.showLogExport() },
+            backupCreateAction = { web, passphrase -> backups.create(web, passphrase) },
+            backupRestoreAction = { backups.restore() },
+            backupPassphraseAction = { passphrase -> backups.restoreWithPassphrase(passphrase) },
+            checkUpdatesAction = { appSupport.checkNow() },
+            stopEngineAction = {
+                startService(Intent(this@WebUiActivity, TermuxDaemonService::class.java).setAction(TermuxDaemonService.ACTION_STOP)
+                    .putExtra(TermuxDaemonService.EXTRA_REASON, "stopped by the user in the app"))
+                statusText.text = UiText.of(this@WebUiActivity, "引擎已停止", "Engine stopped")
+                showLoading()
+                showRetry()
+            },
+            importLocalModelAction = { requestModelImport(it) },
+            workspaceFileActionHandler = { workspaceFileActions.queue(it) },
+            workspaceFolderPicker = { queueWorkspaceFolderPicker() },
+            workspaceStorageAccessAction = { requestWorkspaceStorageAccess() },
+            workspaceBrowserAction = { workspaceId ->
+                com.origin.cardinal.workspace.WorkspaceDocumentsAccess.open(this@WebUiActivity, workspaceId) {
+                    trustedWorkspacePage && !isDestroyed && !isFinishing
+                }
+            },
+            shareInboxReader = { shareInboxAccess { shareInbox.snapshot() } },
+            shareInboxConfirmation = { raw -> shareInboxAccess { shareInbox.confirm(raw) } },
+            shareInboxDiscard = { raw -> shareInboxAccess { shareInbox.discard(raw) } },
+            shareInboxAcknowledgement = { raw -> shareInboxAccess { shareInbox.acknowledge(raw) } },
+            shareInboxFilePicker = { queueShareInboxFilePicker() },
+            shareInboxPhotoPicker = { queueShareInboxFilePicker(photos = true) },
+            shareInboxCameraCapture = { queueCameraCapture() },
+            systemBarsAction = { dark, color -> applySystemBars(dark, color) },
+            requestTileAction = { requestQuickSettingsTile() },
+            keepScreenOnAction = { enabled ->
+                if (!isDestroyed) {
+                    if (enabled) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            },
+            requestCalendarAccessAction = { requestCalendarAccess() },
+            personalAccessAction = { requestPersonalAccess(it) },
+            pairingScanAction = { camera -> scanPairingQr(camera) },
+            computerPickAction = { kind -> pickForComputer(kind) },
+            computerDiscoverAction = { discoverComputers() },
+            clipboardTextAction = { readClipboardText() },
+        ), "AndroidBridge")
+
+        consoleWeb.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                fileUploadCallback?.onReceiveValue(null)
+                fileUploadCallback = filePathCallback
+
+                val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "*/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                try {
+                    filePickerLauncher.launch(intent)
+                } catch (e: Exception) {
+                    fileUploadCallback?.onReceiveValue(null)
+                    fileUploadCallback = null
+                    return true
+                }
+                return true
+            }
+
+            // The default WebView dialogs are titled with the page URL ("127.0.0.1:8080").
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                showPageDialog(url, message, result, confirm = false)
+                return true
+            }
+
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                showPageDialog(url, message, result, confirm = true)
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?
+            ): Boolean {
+                if (result == null) return true
+                if (url == null || !isTrustedConsoleUrl(url) || isDestroyed || isFinishing) { result.cancel(); return true }
+                val builder = AlertDialog.Builder(this@WebUiActivity, pageDialogTheme())
+                // The console asks for a secret (a backup passphrase, the elder-mode PIN) with one of
+                // these default values: a hidden field, nothing filled in, nothing for the keyboard to learn.
+                val secret = when (defaultValue) {
+                    "__agent_secret__" -> android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    "__agent_pin__" -> android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                    else -> null
+                }
+                // Built from the dialog's themed context: the activity's own text color is unreadable on it.
+                // setSingleLine first: it would replace a password field's hiding.
+                val input = EditText(builder.context).apply {
+                    setSingleLine()
+                    if (secret != null) inputType = secret else setText(defaultValue.orEmpty())
+                }
+                val margin = (20 * resources.displayMetrics.density).toInt()
+                val frame = android.widget.FrameLayout(builder.context).apply {
+                    setPadding(margin, 0, margin, 0)
+                    addView(input)
+                }
+                builder
+                    .setMessage(message.orEmpty())
+                    .setView(frame)
+                    .setPositiveButton(UiText.of(this@WebUiActivity, "确定", "OK")) { _, _ -> result.confirm(input.text.toString()) }
+                    .setNegativeButton(UiText.of(this@WebUiActivity, "取消", "Cancel")) { _, _ -> result.cancel() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                consoleMessage?.let {
+                    Log.d("AgentWebUI", "[${it.messageLevel()}] ${it.message()} -- line ${it.lineNumber()}")
+                }
+                return true
+            }
+        }
+
+        consoleWeb.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                trustedWorkspacePage = false
+                pageLoads += 1
+                if (pageLoads > 1) {
+                    pageGeneration += 1
+                    pendingPageEvents.clear()
+                }
+                super.onPageStarted(view, url, favicon)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+                request?.url?.toString()?.let { handleNavigation(it) } ?: true
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
+                url?.let { handleNavigation(it) } ?: true
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                trustedWorkspacePage = url != null && isTrustedConsoleUrl(url)
+                if (url != null && isLocalConsoleUrl(url)) {
+                    revealConsole()
+                    if (isTrustedConsoleUrl(url)) {
+                        // Earlier consoles (from before an engine restart) carry expired tokens.
+                        view?.clearHistory()
+                        deliverWorkspaceFileResults()
+                        deliverWorkspaceFolderResults()
+                        dispatchWorkspaceStorageChanged()
+                        dispatchShareInboxChanged()
+                        deliverSessionNavigation()
+                        deliverAppCheck()
+                        deliverSharedText()
+                        deliverQuickAsk()
+                        deliverPairingLink()
+                        deliverComputerShare()
+                        deliverTeamShare()
+                        deliverComputer()
+                        deliverPageEvents()
+                        recoveryNotice?.let { notice ->
+                            recoveryNotice = null
+                            dispatchPageEvent("agent-renderer-recovered", notice)
+                        }
+                        dispatchLifecycleEvent("agent-page-finished")
+                        if (voicePending) { voicePending = false; launchVoiceInput() }
+                        requestTaskNotificationPermissionOnce()
+                    }
+                }
+            }
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    statusText.text = UiText.of(this@WebUiActivity, "本地连接失败，正在等待守护进程唤醒...", "Local connection failed; waiting for the service to wake...")
+                    showRetry()
+                }
+            }
+
+            // Unhandled, a renderer that crashed or was reclaimed for memory (the 3D studio, a large
+            // diagram) ends the whole app process, a backup or file export under way with it. This
+            // WebView cannot be used again: take it out and build the console afresh.
+            override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                Log.w("AgentWebUI", "console renderer gone (crashed: ${detail?.didCrash()})")
+                recoverFromRendererGone(view, detail?.didCrash() == true)
+                return true
+            }
+        }
+        return consoleWeb
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -948,7 +1237,7 @@ class WebUiActivity : ComponentActivity() {
         // Some ROMs ship WebView disabled, and it is briefly missing while the store updates it.
         // Creating one then throws; explain what to do instead of crashing on every launch.
         val createdWebView = try {
-            WebView(this)
+            buildConsoleWebView(startupColor)
         } catch (failure: Exception) {
             showWebViewUnavailable(failure, startupDark, startupColor)
             return
@@ -956,219 +1245,8 @@ class WebUiActivity : ComponentActivity() {
             showWebViewUnavailable(failure, startupDark, startupColor)
             return
         }
-        webView = createdWebView.apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            visibility = View.INVISIBLE
-            setBackgroundColor(startupColor)
+        webView = createdWebView
 
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                // The console is an app screen, not a document: no pinch zoom (text size is a setting).
-                setSupportZoom(false)
-                builtInZoomControls = false
-                displayZoomControls = false
-                allowFileAccess = false
-                allowContentAccess = true
-                textZoom = (resources.configuration.fontScale * 100).roundToInt().coerceAtLeast(1)
-            }
-
-            addJavascriptInterface(NativeJsBridge(
-                this@WebUiActivity,
-                openSettingsAction = { showProviderSettings() },
-                settingsChangedAction = { initAndLaunchEngine(previousEngineToken = ProviderSettingsChange.previousEngineToken()) },
-                requestNotificationPermissionAction = { requestTaskNotificationPermissionOnce() },
-                notificationSettingsChangedAction = { dispatchNotificationSettingsChanged() },
-                requestVoiceInputAction = { launchVoiceInput() },
-                restartEngineAction = { initAndLaunchEngine(restart = true, reason = "restart requested in the app") },
-                appLockAction = { enabled, minutes -> changeAppLock(enabled, minutes) },
-                reconnectEngineAction = { reconnectEngine() },
-                exportLogsAction = { appSupport.showLogExport() },
-                backupCreateAction = { web, passphrase -> backups.create(web, passphrase) },
-                backupRestoreAction = { backups.restore() },
-                backupPassphraseAction = { passphrase -> backups.restoreWithPassphrase(passphrase) },
-                checkUpdatesAction = { appSupport.checkNow() },
-                stopEngineAction = {
-                    startService(Intent(this@WebUiActivity, TermuxDaemonService::class.java).setAction(TermuxDaemonService.ACTION_STOP)
-                        .putExtra(TermuxDaemonService.EXTRA_REASON, "stopped by the user in the app"))
-                    statusText.text = UiText.of(this@WebUiActivity, "引擎已停止", "Engine stopped")
-                    showLoading()
-                    showRetry()
-                },
-                importLocalModelAction = { requestModelImport(it) },
-                workspaceFileActionHandler = { workspaceFileActions.queue(it) },
-                workspaceFolderPicker = { queueWorkspaceFolderPicker() },
-                workspaceStorageAccessAction = { requestWorkspaceStorageAccess() },
-                workspaceBrowserAction = { workspaceId ->
-                    com.origin.cardinal.workspace.WorkspaceDocumentsAccess.open(this@WebUiActivity, workspaceId) {
-                        trustedWorkspacePage && !isDestroyed && !isFinishing
-                    }
-                },
-                shareInboxReader = { shareInboxAccess { shareInbox.snapshot() } },
-                shareInboxConfirmation = { raw -> shareInboxAccess { shareInbox.confirm(raw) } },
-                shareInboxDiscard = { raw -> shareInboxAccess { shareInbox.discard(raw) } },
-                shareInboxAcknowledgement = { raw -> shareInboxAccess { shareInbox.acknowledge(raw) } },
-                shareInboxFilePicker = { queueShareInboxFilePicker() },
-                shareInboxPhotoPicker = { queueShareInboxFilePicker(photos = true) },
-                shareInboxCameraCapture = { queueCameraCapture() },
-                systemBarsAction = { dark, color -> applySystemBars(dark, color) },
-                requestTileAction = { requestQuickSettingsTile() },
-                keepScreenOnAction = { enabled ->
-                    if (!isDestroyed) {
-                        if (enabled) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    }
-                },
-                requestCalendarAccessAction = { requestCalendarAccess() },
-                personalAccessAction = { requestPersonalAccess(it) },
-                pairingScanAction = { camera -> scanPairingQr(camera) },
-                computerPickAction = { kind -> pickForComputer(kind) },
-                computerDiscoverAction = { discoverComputers() },
-                clipboardTextAction = { readClipboardText() },
-            ), "AndroidBridge")
-
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowFileChooser(
-                    webView: WebView?,
-                    filePathCallback: ValueCallback<Array<Uri>>?,
-                    fileChooserParams: FileChooserParams?
-                ): Boolean {
-                    fileUploadCallback?.onReceiveValue(null)
-                    fileUploadCallback = filePathCallback
-
-                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                        type = "*/*"
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                    }
-                    if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                    }
-                    try {
-                        filePickerLauncher.launch(intent)
-                    } catch (e: Exception) {
-                        fileUploadCallback?.onReceiveValue(null)
-                        fileUploadCallback = null
-                        return true
-                    }
-                    return true
-                }
-
-                // The default WebView dialogs are titled with the page URL ("127.0.0.1:8080").
-                override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                    showPageDialog(url, message, result, confirm = false)
-                    return true
-                }
-
-                override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                    showPageDialog(url, message, result, confirm = true)
-                    return true
-                }
-
-                override fun onJsPrompt(
-                    view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?
-                ): Boolean {
-                    if (result == null) return true
-                    if (url == null || !isTrustedConsoleUrl(url) || isDestroyed || isFinishing) { result.cancel(); return true }
-                    val builder = AlertDialog.Builder(this@WebUiActivity, pageDialogTheme())
-                    // The console asks for a secret (a backup passphrase, the elder-mode PIN) with one of
-                    // these default values: a hidden field, nothing filled in, nothing for the keyboard to learn.
-                    val secret = when (defaultValue) {
-                        "__agent_secret__" -> android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                        "__agent_pin__" -> android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                        else -> null
-                    }
-                    // Built from the dialog's themed context: the activity's own text color is unreadable on it.
-                    // setSingleLine first: it would replace a password field's hiding.
-                    val input = EditText(builder.context).apply {
-                        setSingleLine()
-                        if (secret != null) inputType = secret else setText(defaultValue.orEmpty())
-                    }
-                    val margin = (20 * resources.displayMetrics.density).toInt()
-                    val frame = android.widget.FrameLayout(builder.context).apply {
-                        setPadding(margin, 0, margin, 0)
-                        addView(input)
-                    }
-                    builder
-                        .setMessage(message.orEmpty())
-                        .setView(frame)
-                        .setPositiveButton(UiText.of(this@WebUiActivity, "确定", "OK")) { _, _ -> result.confirm(input.text.toString()) }
-                        .setNegativeButton(UiText.of(this@WebUiActivity, "取消", "Cancel")) { _, _ -> result.cancel() }
-                        .setOnCancelListener { result.cancel() }
-                        .show()
-                    return true
-                }
-
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                    consoleMessage?.let {
-                        Log.d("AgentWebUI", "[${it.messageLevel()}] ${it.message()} -- line ${it.lineNumber()}")
-                    }
-                    return true
-                }
-            }
-
-            webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    trustedWorkspacePage = false
-                    super.onPageStarted(view, url, favicon)
-                }
-
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
-                    request?.url?.toString()?.let { handleNavigation(it) } ?: true
-
-                @Suppress("DEPRECATION")
-                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
-                    url?.let { handleNavigation(it) } ?: true
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    trustedWorkspacePage = url != null && isTrustedConsoleUrl(url)
-                    if (url != null && isLocalConsoleUrl(url)) {
-                        revealConsole()
-                        if (isTrustedConsoleUrl(url)) {
-                            // Earlier consoles (from before an engine restart) carry expired tokens.
-                            view?.clearHistory()
-                            deliverWorkspaceFileResults()
-                            deliverWorkspaceFolderResults()
-                            dispatchWorkspaceStorageChanged()
-                            dispatchShareInboxChanged()
-                            deliverSessionNavigation()
-                            deliverAppCheck()
-                            deliverSharedText()
-                            deliverQuickAsk()
-                            deliverPairingLink()
-                            deliverComputerShare()
-                            deliverTeamShare()
-                            deliverComputer()
-                            deliverPageEvents()
-                            if (voicePending) { voicePending = false; launchVoiceInput() }
-                            requestTaskNotificationPermissionOnce()
-                        }
-                    }
-                }
-
-                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                    super.onReceivedError(view, request, error)
-                    if (request?.isForMainFrame == true) {
-                        statusText.text = UiText.of(this@WebUiActivity, "本地连接失败，正在等待守护进程唤醒...", "Local connection failed; waiting for the service to wake...")
-                        showRetry()
-                    }
-                }
-
-                // Unhandled, a renderer that crashed or was reclaimed for memory (the 3D studio, a large
-                // diagram) ends the whole app process, a backup or file export under way with it. This
-                // WebView cannot be used again: take it out and build the console afresh.
-                override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
-                    Log.w("AgentWebUI", "console renderer gone (crashed: ${detail?.didCrash()})")
-                    rendererGone = true
-                    trustedWorkspacePage = false
-                    (view?.parent as? ViewGroup)?.removeView(view)
-                    if (!isFinishing && !isDestroyed) recreate()
-                    return true
-                }
-            }
-        }
 
         // 加载与过渡界面
         loadingContainer = FrameLayout(this).apply {
@@ -1426,10 +1504,19 @@ class WebUiActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::webView.isInitialized) {
-            webView.settings.textZoom = (newConfig.fontScale * 100).roundToInt().coerceAtLeast(1)
-            (webView.parent as? View)?.let(ViewCompat::requestApplyInsets)
-        }
+        if (!::webView.isInitialized || rendererGone) return
+        webView.settings.textZoom = (newConfig.fontScale * 100).roundToInt().coerceAtLeast(1)
+        (webView.parent as? View)?.let(ViewCompat::requestApplyInsets)
+        webView.requestLayout()
+        val dark = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val locale = runCatching { newConfig.locales[0]?.toLanguageTag() }.getOrNull() ?: ""
+        // The page is not recreated: tell it what changed so layout, theme and text size follow live.
+        dispatchLifecycleEvent("agent-configuration-changed", JSONObject()
+            .put("fontScale", newConfig.fontScale.toDouble())
+            .put("densityDpi", newConfig.densityDpi)
+            .put("dark", dark)
+            .put("orientation", newConfig.orientation)
+            .put("locale", locale))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1537,7 +1624,9 @@ class WebUiActivity : ComponentActivity() {
             deliverPageEvents()
             // A restore that became ready while no screen was there to finish it.
             if (initializationJob?.isActive != true && backups.finishInterrupted()) initAndLaunchEngine(restart = true)
-            checkEngineOnResume()
+            if (hasResumedOnce) checkEngineOnResume()
+            hasResumedOnce = true
+            dispatchLifecycleEvent("agent-app-resumed", JSONObject().put("cold", false))
             // Back from the overlay permission screen: show the ball now that it may draw.
             FloatingBallService.onAppResumed(this)
             dispatchPageEvent("agent-global-entry-changed", JSONObject())
@@ -1545,6 +1634,7 @@ class WebUiActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        dispatchLifecycleEvent("agent-app-paused")
         if (::webView.isInitialized && !rendererGone) webView.onPause()
         super.onPause()
     }
@@ -1559,7 +1649,16 @@ class WebUiActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW) OfflineSpeech.release()
+        val low = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        if (low) OfflineSpeech.release()
+        Log.d("AgentWebUI", "onTrimMemory level=$level low=$low")
+        dispatchLifecycleEvent("agent-memory-pressure", JSONObject().put("level", level).put("low", low))
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        OfflineSpeech.release()
+        dispatchLifecycleEvent("agent-memory-pressure", JSONObject().put("level", 100).put("low", true))
     }
 
     private fun requestTaskNotificationPermissionOnce() {
@@ -2227,16 +2326,17 @@ class WebUiActivity : ComponentActivity() {
         if (initializationJob?.isActive == true || resumeCheckJob?.isActive == true || webView.visibility != View.VISIBLE) return
         resumeCheckJob = activityScope.launch {
             val healthy = withContext(Dispatchers.IO) {
-                // A busy engine still answers the identity route at once; allow a few tries for a slow wake-up.
-                repeat(3) {
+                // A busy engine can miss a quick identity check during a wake-up or a long task; retry
+                // several times before interrupting the page with a reconnect.
+                repeat(5) {
                     val token = readServeToken()
                     if (token != null && token != expected) return@withContext false
                     if (token != null && verifyEngineIdentity(token)) return@withContext true
-                    delay(1000)
+                    delay(800)
                 }
                 false
             }
-            if (!healthy) {
+            if (!healthy && !isFinishing && !isDestroyed) {
                 Log.w("AgentWebUI", "The engine behind the open console changed or stopped answering; reconnecting")
                 reconnectEngine()
             }

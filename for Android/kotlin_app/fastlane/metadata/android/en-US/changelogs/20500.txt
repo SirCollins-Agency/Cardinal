@@ -1,0 +1,6 @@
+Cardinal 2.5.0:
+• Instant calm chat: optimistic send, persistent outbox, cached chats and instant resume.
+• Context & tools sheet, inline model setup, capability palette and inline artifact editing.
+• Ambient Scene Manager: Automatic/Static/Live/Studio backgrounds with safe T0–T3 fallbacks.
+• Layered local identities: generated avatars, presence, assistant identity and immersive viewer.
+• Side threads, richer input (voice interruption, camera, files, clipboard, share), lifecycle recovery.

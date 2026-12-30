@@ -103,6 +103,8 @@
     fillContextSheet(contextEntry(sessionId));
     pageStatus($("contextSheetStatus"), "");
     updateContextSheetSummary();
+    if (typeof renderCapabilityPalette === "function") renderCapabilityPalette();
+    if (typeof loadCapabilities === "function") void loadCapabilities();
     if (window.MobileMotion && sheet.hidden) window.MobileMotion.enter(sheet.querySelector(".action-sheet-panel"), { transform: "translateY(24px)" }, { spring: "snappy" });
     sheet.hidden = false;
     return true;
@@ -170,6 +172,21 @@
     } finally { if (!disposed) button.disabled = false; }
   }
   $("btnContextReceipt").addEventListener("click", () => openContextSheet(currentSessionId));
+  $("btnContextOpenModel")?.addEventListener("click", () => {
+    closeContextSheet();
+    if (setupNeeded() && openInlineSetup()) return;
+    openModelSheet();
+  });
+  $("btnContextOpenWorkspace")?.addEventListener("click", () => {
+    closeContextSheet();
+    openWorkspaceSheet();
+  });
+  $("btnContextOpenAttach")?.addEventListener("click", () => {
+    closeContextSheet();
+    if (typeof closeAttachMenu === "function") closeAttachMenu();
+    elements.btnAttach?.click();
+    elements.btnAttach?.focus?.({ preventScroll: true });
+  });
   $("contextSheet").addEventListener("click", (event) => { if (event.target === $("contextSheet")) closeContextSheet(); });
   $("btnSaveContext").addEventListener("click", () => void saveContextSheet());
   $("btnClearContext").addEventListener("click", () => void clearContextSheet());

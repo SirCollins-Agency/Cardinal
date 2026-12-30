@@ -213,7 +213,7 @@
       task.artifacts_error = payload.artifacts_error || null;
       task.done = true;
       task.state = "succeeded";
-      updateAssistantCard(task);
+      updateAssistantCard(task, true);
       task.dirty = false;
     } else if (["task.failed", "mobile.task.failed"].includes(event.event_type)) {
       task.error = localizeError(payload.error || payload.reason) || t("任务失败");
@@ -245,7 +245,7 @@
       markTaskMode(task.card, task);
     } else if (event.event_type === "task.waiting_network" || event.event_type === "task.network_ready") {
       task.waitingNetwork = event.event_type === "task.waiting_network";
-      updateTaskStatus(task.waitingNetwork ? t("没有网络：联网后自动开始") : t("任务执行中"));
+      updateTaskStatus(task.waitingNetwork ? t("没有网络：联网后自动开始") : "");
     } else if (event.event_type === "task.untrusted_content") {
       notice(t("AI 读到的内容（{0}）里有像是写给 AI 的指令。为了安全，这个任务接下来的每一步都会先问你。", toolTitles[payload.tool] || payload.tool || ""));
     } else if (event.event_type === "runtime.message.created" && payload.role === "assistant" && !isInterruptedReply(payload)) {
@@ -257,7 +257,7 @@
       }
       if (typeof payload.content === "string") { task.text = payload.content; task.textSequence = event.sequence; }
       if (typeof payload.reasoning === "string") task.reasoning = payload.reasoning;
-      updateAssistantCard(task);
+      updateAssistantCard(task, true);
       task.dirty = false;
       task.messageFinal = true;
       // An intermediate step can carry only reasoning and tool calls. It is final, so it must not keep
@@ -287,7 +287,7 @@
     } else if (event.event_type === "runtime.tool.proposed") {
       rememberToolArguments(payload);
     } else if (event.event_type === "runtime.tool.started") {
-      if (task.dirty) { updateAssistantCard(task); task.dirty = false; }
+      if (task.dirty) { scheduleAssistantCard(task, true); task.dirty = false; }
       renderTool(payload);
       // The studio goes by the turn's newest tool, and the text before it is no longer being written.
       task.lastToolId = toolCardId(payload);
@@ -386,19 +386,37 @@
             backgroundTasks.delete(task.sessionId);
             syncControls();
             if (settingsPage === "tasks") void loadTaskCenter();
+            if (task.background && !disposed) {
+              const label = task.title || task.inputText || t("后台线程");
+              notice(task.state === "succeeded" ? t("后台线程已完成：{0}", label) : t("后台线程已结束：{0}", label), task.state === "succeeded" ? "info" : undefined);
+              if (typeof renderDrawer === "function") renderDrawer();
+            }
             break;
           }
           await pollPause(1500);
           continue;
         }
+        completedPolls += 1;
         const updates = await apiJson(`/mobile/tasks/${encodeURIComponent(task.id)}/events?after=${task.sequence}`);
         if (activeTask !== task) continue;
         for (const event of updates.events || []) renderTaskEvent(task, event);
-        if (task.dirty) { updateAssistantCard(task); task.dirty = false; }
+        if (task.dirty) { scheduleAssistantCard(task); task.dirty = false; }
         scrollToBottom();
         setConnection(true);
         if (task.done) break;
-        const snapshot = await apiJson(`/mobile/tasks/${encodeURIComponent(task.id)}`);
+        // Event polling is the fast path; the task snapshot (approvals, state, artifacts) is a
+        // slower secondary query so it never delays streamed text.
+        const snapshotDue = completedPolls === 1 || completedPolls % 4 === 0
+          || (updates.events || []).some((event) => ["task.completed", "task.failed", "mobile.task.failed", "approval.requested"].includes(event.event_type));
+        if (!snapshotDue) { failures = 0; await pollPause(400); continue; }
+        let snapshot;
+        try { snapshot = await apiJson(`/mobile/tasks/${encodeURIComponent(task.id)}`); }
+        catch (snapshotError) {
+          // Streamed events already reached us: a failed side query must not stop the watch.
+          failures = 0;
+          await pollPause(400);
+          continue;
+        }
         if (activeTask !== task) continue;
         const approval = (snapshot.approvals || []).find((item) => !task.resolvedApprovals.has(item.request_id));
         showApproval(approval || null);
@@ -412,22 +430,22 @@
           task.artifacts_truncated = snapshot.task.artifacts_truncated === true;
           task.artifacts_error = snapshot.task.artifacts_error || null;
         }
-        // Long tasks show how full the context is; older history is compacted near 100%.
-        const context = task.contextPercent >= 30 ? t(" · 上下文 {0}%", task.contextPercent) : "";
         if (!task.startedAt && snapshot.task?.created_at) task.startedAt = Date.parse(snapshot.task.created_at) || Date.now();
-        const local = ["running", "queued"].includes(state) && (task.onDevice || isLocalModel()) ? await localProgress(task) : "";
-        updateTaskStatus(task.stopping ? t("正在停止任务...") : (state === "waiting_approval" ? t("等待审批")
-          : (state === "queued" ? (task.waitingNetwork ? t("没有网络：联网后自动开始") : local || t("任务排队中")) : local || t("任务执行中") + progressText(task) + context)));
+        // Quiet by default: only an actionable state stays in the status line. Normal progress
+        // lives in the streamed reply, not in a second line that changes on every poll.
+        if (task.waitingNetwork) updateTaskStatus(t("没有网络：联网后自动开始"));
+        else if (previousState !== state && ["failed", "interrupted"].includes(state)) updateTaskStatus("");
+        else if (!approval && !["failed", "interrupted"].includes(state)) updateTaskStatus("");
         renderProgress(task, state === "running" && !task.stopping);
         if (["failed", "cancelled", "interrupted"].includes(state)) {
           task.error = state === "failed" ? (localizeError(snapshot.task.reason) || t("任务失败")) : null;
           task.errorReason = state === "failed" ? String(snapshot.task.reason || "") : "";
           task.interrupted = state === "interrupted" && snapshot.task.resume_available;
           task.done = true;
-        } else if (state === "succeeded" && ++completedPolls >= 3) {
-          // The terminal state can be visible before the task completion event.
+        } else if (state === "succeeded" && completedPolls >= 9) {
+          // Last-resort completion if the completion event was lost.
           task.done = true;
-          updateAssistantCard(task);
+          scheduleAssistantCard(task, true);
         }
         failures = 0;
       } catch (error) {
@@ -494,7 +512,7 @@
       updateTaskStatus(t("任务已中断"), { resume: true });
     } else {
       if (task.card && !task.text && !task.reasoning && !task.card.querySelector(".task-artifacts")) task.card.remove();
-      updateTaskStatus(task.state === "cancelled" ? t("任务已停止") : "", { idle: true });
+      updateTaskStatus("", { idle: true });
       notice("");
       // The elder screen has its own live region for the answer.
       const reply = task.card?.querySelector(".message-body")?.textContent.trim();
@@ -509,6 +527,7 @@
     elements.timelineList.querySelectorAll(".message-card.pending, .message-card.streaming").forEach((card) => card.classList.remove("pending", "streaming"));
     showApproval(null);
     syncControls();
+    if (currentSessionId && typeof flushOutbox === "function") void flushOutbox(currentSessionId);
   }
 
   function promptWithAttachments(prompt, imports) {
@@ -741,34 +760,10 @@
     } catch (error) { notice(t("分叉失败：{0}", error.message)); }
   }
 
-  // The on-device model reads its whole prompt before the first word: minutes on a phone the first
-  // time (later ones reuse what it read). The status says how far it got instead of a bare "running".
-  async function localProgress(task) {
-    if (Date.now() - (task.localCheckedAt || 0) < 3000) return task.localStatus || "";
-    task.localCheckedAt = Date.now();
-    let engine;
-    try { engine = await apiJson("/mobile/local-models/engine"); } catch { return task.localStatus || ""; }
-    const progress = engine.prompt_progress;
-    let text = "";
-    if (["loading_model", "allocating_context"].includes(engine.phase)) text = t("正在加载本机模型…");
-    else if (engine.phase === "prompt_evaluation" && progress?.total && progress.done < progress.total) {
-      const left = progress.total - progress.done;
-      const speed = Number(engine.prompt_tokens_per_second) || 0;
-      const minutes = speed > 0 ? Math.ceil(left / speed / 60) : 0;
-      const percent = Math.floor(progress.done / progress.total * 100);
-      // The first-time reading started right after switching (mobile_local_prepare): this message waits for it.
-      text = (engine.preparing ? t("本机模型正在做第一次准备 {0}%，完成后回答这条消息", percent) : t("本机模型正在读取说明 {0}%", percent))
-        + (minutes > 1 ? t(" · 约 {0} 分钟", minutes) : "")
-        + (!engine.preparing && left > 2000 ? t(" · 第一次较慢，之后会快很多") : "");
-    } else if (engine.preparing) text = t("本机模型正在做第一次准备，完成后回答这条消息");
-    task.localStatus = text;
-    return text;
-  }
-
   async function sendPrompt(customText = null, attachmentOverride = [], earlierRoute = null) {
     flushQuickEffort();
-    // No model can answer yet: choose one first; what was typed stays in the composer.
-    if (!activeTask && setupNeeded() && openSetup("send")) return;
+    // No model can answer yet: set one up inline under the composer; what was typed stays there.
+    if (!activeTask && setupNeeded()) { openInlineSetup(); return; }
     // What the settings are now, for the agent's app_settings tool.
     void syncAppSettings();
     // Personal numbers typed for a cloud model, or no network: answered on the phone, masked, sent
@@ -827,8 +822,18 @@
     catch { notice(t("无法保存任务提交记录，请检查存储空间后重试")); return; }
     haptic(36);
     elements.timelineList.querySelector(".empty-state")?.remove();
+    // Persist before the card and before the request: an app kill or a lost response leaves a
+    // durable outbox record that is retried with the same request_id.
+    const outboxEntry = outboxAdd({ requestId, sessionId, payload, plainText, inputText: askedText, imports,
+      state: "sending", planMode: payload.plan_mode === true, answerMode: payload.answer_mode === true,
+      onDevice: payload.on_device === true, route: { ...route }, voiceTurn: voiceTurnPending });
+    // A retry replaces an older failed optimistic card with the same text.
+    for (const old of outboxEntries.filter((item) => item.sessionId === sessionId && item.state === "failed" && item.plainText === plainText)) {
+      outboxRemove(old.id, true);
+    }
     const userCard = appendMessageCard("user", t("您"), plainText);
     userCard.dataset.messageText = submittedPrompt;
+    userCard.dataset.outboxId = outboxEntry.id;
     // A retry sends the prompt that the failure put back in the composer, so that copy goes too.
     const composerHoldsPrompt = customText !== null && elements.promptInput.value.trim() === askedText.trim()
       && JSON.stringify(attachments.map(attachmentReceipt)) === JSON.stringify(imports.map(attachmentReceipt));
@@ -854,7 +859,7 @@
     retryTask = null;
     interruptedTask = null;
     notice("");
-    updateTaskStatus(t("正在提交任务..."));
+    updateTaskStatus("");
     syncControls();
     scrollToBottom(true);
     try {
@@ -864,6 +869,8 @@
       });
       task.id = result.task?.task_id;
       if (!task.id) throw new Error(t("服务未返回有效任务 ID"));
+      outboxRemove(outboxEntry.id);
+      delete userCard.dataset.outboxId;
       if (rewind) { replacedCards.forEach((card) => card.remove()); if (pendingRewind === rewind) cancelRewind(); }
       backgroundTasks.set(sessionId, task);
       submissions[task.id] = {
@@ -875,15 +882,22 @@
       writeStorage(submissionsKey, submissions);
       clearPendingRequest(sessionId, requestId);
       titleUntitledSession(sessionId, plainText);
-      updateTaskStatus(t("任务执行中"));
+      updateTaskStatus("");
       syncControls();
-      updateAssistantCard(task);
+      scheduleAssistantCard(task, true);
       await watchTask(task);
-      if (!disposed) haptic(40);
+      if (!disposed) {
+        haptic(40);
+        void flushOutbox(sessionId);
+      }
     } catch (error) {
       if (disposed) return;
       // A transport failure after an acknowledgement still needs the same task identity.
       if (task.id) { try { retainPendingRequest(sessionId, payload, plainText, imports, requestId); } catch {} }
+      const failedEntry = outboxUpdate(outboxEntry.id, {
+        state: "failed", error: error.message || "", retryable: outboxErrorIsRetryable(error),
+      });
+      paintOutboxCard(userCard, failedEntry || outboxEntry);
       showTaskError(t("任务提交失败: {0}", error.message));
       retryTask = task;
       if (!elements.promptInput.value.trim() && customText === null) {
@@ -898,10 +912,76 @@
         resizePrompt();
       }
       task.card?.remove();
-      userCard.remove();
       replacedCards.forEach((card) => { if (card.isConnected) card.hidden = false; });
       activeTask = null;
       if (backgroundTasks.get(sessionId) === task) backgroundTasks.delete(sessionId);
+      updateTaskStatus(t("任务提交失败"), { retry: true });
+      syncControls();
+    }
+    scrollToBottom();
+  }
+
+  // Reload a queued message from the persistent outbox and submit it with its original request_id.
+  async function resumeOutboxEntry(entry) {
+    if (disposed || !entry || entry.state === "sending" || activeTask) return;
+    if (entry.sessionId !== currentSessionId || !historyReady) return;
+    const payload = entry.payload;
+    const sessionId = entry.sessionId;
+    const plainText = entry.plainText || entry.inputText || payload.prompt || "";
+    outboxUpdate(entry.id, { state: "sending", error: "" });
+    elements.timelineList.querySelector(`[data-outbox-id="${CSS.escape(entry.id)}"]`)?.remove();
+    elements.timelineList.querySelector(".empty-state")?.remove();
+    const userCard = appendMessageCard("user", t("您"), plainText);
+    userCard.dataset.messageText = payload.prompt || plainText;
+    userCard.dataset.outboxId = entry.id;
+    activeTask = makeTask({ task_id: null, session_id: sessionId }, plainText);
+    const task = activeTask;
+    task.prompt = payload.prompt || plainText;
+    task.inputText = plainText;
+    task.attachments = entry.imports || [];
+    task.requestId = entry.requestId;
+    task.planMode = payload.plan_mode === true;
+    task.answerMode = payload.answer_mode === true;
+    task.onDevice = payload.on_device === true;
+    task.route = entry.route || {};
+    retryTask = null;
+    interruptedTask = null;
+    notice("");
+    updateTaskStatus("");
+    syncControls();
+    scrollToBottom(true);
+    try {
+      const result = await submitAfterEngineRecovery("/mobile/tasks", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, request_id: entry.requestId }),
+      });
+      task.id = result.task?.task_id;
+      if (!task.id) throw new Error(t("服务未返回有效任务 ID"));
+      outboxRemove(entry.id);
+      delete userCard.dataset.outboxId;
+      backgroundTasks.set(sessionId, task);
+      submissions[task.id] = {
+        sessionId, prompt: task.prompt, inputText: plainText, attachments: task.attachments,
+        model: task.model, reasoning_effort: task.effort, requestId: entry.requestId, createdAt: Date.now(),
+      };
+      const retained = Object.keys(submissions).sort((first, second) => (submissions[second].createdAt || 0) - (submissions[first].createdAt || 0));
+      retained.slice(20).forEach((id) => { delete submissions[id]; });
+      writeStorage(submissionsKey, submissions);
+      clearPendingRequest(sessionId, entry.requestId);
+      titleUntitledSession(sessionId, plainText);
+      updateTaskStatus("");
+      syncControls();
+      scheduleAssistantCard(task, true);
+      await watchTask(task);
+      if (!disposed) haptic(40);
+    } catch (error) {
+      if (disposed) return;
+      const failed = outboxUpdate(entry.id, {
+        state: "failed", error: error.message || "", retryable: outboxErrorIsRetryable(error),
+      });
+      paintOutboxCard(userCard, failed || entry);
+      showTaskError(t("任务提交失败: {0}", error.message));
+      activeTask = null;
       updateTaskStatus(t("任务提交失败"), { retry: true });
       syncControls();
     }

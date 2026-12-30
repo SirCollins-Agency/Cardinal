@@ -1,0 +1,5 @@
+source "https://rubygems.org"
+
+# Fastlane automates Android verification, release bundles, Play Store metadata and guarded uploads.
+# Keep this exact so CI builds the same toolchain as local releases.
+gem "fastlane", "2.243.1"

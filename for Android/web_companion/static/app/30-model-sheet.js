@@ -3,6 +3,8 @@
     // 长辈模式 stays on the back key: it only stops the reading (leaving needs the exit button).
     if (elderOn() && !$("elderScreen").hidden) { void stopReading(); return true; }
     if (closeAttachMenu()) return true;
+    if (typeof closeIdentityViewer === "function" && closeIdentityViewer()) return true;
+    if (typeof closeSideThreadSheet === "function" && closeSideThreadSheet()) return true;
     if (typeof closeContextSheet === "function" && closeContextSheet()) return true;
     if (!$("sessionSheet").hidden) { closeSessionSheet(); return true; }
     if (hideStudioPerson() || hidePlacePanel() || closeStudio()) return true;

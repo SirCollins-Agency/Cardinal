@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cardinal-agent-workspace"
-version = "2.4.0"
+version = "2.5.0"
 description = "Cardinal - universal adaptive agent for Android: shared Python engine, CLI and evaluation tooling"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -49,6 +49,12 @@ for Android/node_modules/
 for Android/kotlin_app/.gradle/
 for Android/kotlin_app/.cxx/
 for Android/kotlin_app/local.properties
+for Android/kotlin_app/vendor/bundle/
+for Android/kotlin_app/.bundle/
+for Android/kotlin_app/fastlane/report.xml
+for Android/kotlin_app/fastlane/Preview.html
+for Android/kotlin_app/fastlane/test_output/
+for Android/kotlin_app/fastlane/screenshots/
 for Android/kotlin_app/src/main/jniLibs/
 for Android/kotlin_app/src/main/assets/web/
 for Android/kotlin_app/src/main/assets/agent_code.zip

@@ -1,0 +1,308 @@
+require "base64"
+require "fileutils"
+require "shellwords"
+require "tmpdir"
+
+fastlane_version "2.243.1"
+
+default_platform(:android)
+
+PACKAGE_NAME = "com.origin.cardinal".freeze
+PLAY_TRACKS = %w[internal alpha beta production].freeze
+PLAY_STATUSES = %w[draft in_progress completed halted].freeze
+SIGNING_FIELDS = %w[
+  AGENT_ANDROID_KEY_ALIAS
+  AGENT_ANDROID_STORE_PASSWORD
+  AGENT_ANDROID_KEY_PASSWORD
+].freeze
+
+platform :android do
+  before_all do
+    @repo_root = File.expand_path("../../..", __dir__)
+    @android_dir = File.expand_path("../..", __dir__)
+    @kotlin_root = File.expand_path("..", __dir__)
+    @version_file = File.join(@repo_root, "VERSION")
+    @version = File.read(@version_file).strip
+    UI.message("Cardinal #{@version} (#{PACKAGE_NAME})")
+  end
+
+  # ---- Helpers ------------------------------------------------------------------------------------
+
+  def python_binary
+    pinned = ENV["AGENT_WORKSPACE_BUILD_PYTHON"].to_s.strip
+    pinned.empty? ? "python3" : pinned
+  end
+
+  def run_command(*parts)
+    command = parts.flatten.map { |part| Shellwords.escape(part.to_s) }.join(" ")
+    sh(command)
+  end
+
+  def run_python(*arguments)
+    run_command(python_binary, *arguments)
+  end
+
+  def run_gradle(*tasks)
+    gradlew = File.join(@kotlin_root, "gradlew")
+    FileUtils.chmod("+x", gradlew)
+    Dir.chdir(@kotlin_root) do
+      run_command(gradlew, *tasks)
+    end
+  end
+
+  def require_release_signing
+    missing = SIGNING_FIELDS.select { |name| ENV[name].to_s.strip.empty? }
+    keystore = ENV["AGENT_ANDROID_KEYSTORE"].to_s.strip
+    encoded = ENV["AGENT_ANDROID_KEYSTORE_BASE64"].to_s.strip
+    missing.unshift("AGENT_ANDROID_KEYSTORE or AGENT_ANDROID_KEYSTORE_BASE64") if keystore.empty? && encoded.empty?
+    unless missing.empty?
+      UI.user_error!(
+        "Release signing is required. Missing: #{missing.join(', ')}. " \
+        "Set the four AGENT_ANDROID_* variables (or AGENT_ANDROID_KEYSTORE_BASE64 plus the alias/passwords)."
+      )
+    end
+
+    if !keystore.empty?
+      UI.user_error!("AGENT_ANDROID_KEYSTORE does not exist: #{keystore}") unless File.file?(keystore)
+      return yield
+    end
+
+    Dir.mktmpdir("cardinal-fastlane-signing-") do |directory|
+      materialized = File.join(directory, "release.jks")
+      begin
+        File.binwrite(materialized, Base64.strict_decode64(encoded))
+      rescue ArgumentError
+        UI.user_error!("AGENT_ANDROID_KEYSTORE_BASE64 is not valid base64")
+      end
+      previous = ENV["AGENT_ANDROID_KEYSTORE"]
+      ENV["AGENT_ANDROID_KEYSTORE"] = materialized
+      begin
+        yield
+      ensure
+        if previous.nil?
+          ENV.delete("AGENT_ANDROID_KEYSTORE")
+        else
+          ENV["AGENT_ANDROID_KEYSTORE"] = previous
+        end
+      end
+    end
+  end
+
+  def play_auth_options
+    key_file = ENV["PLAY_STORE_JSON_KEY_FILE"].to_s.strip
+    key_data = ENV["PLAY_STORE_SERVICE_ACCOUNT_JSON"].to_s.strip
+    if !key_file.empty?
+      UI.user_error!("PLAY_STORE_JSON_KEY_FILE does not exist: #{key_file}") unless File.file?(key_file)
+      return { json_key: key_file }
+    end
+    return { json_key_data: key_data } unless key_data.empty?
+
+    UI.user_error!(
+      "Google Play authentication is not configured. Set PLAY_STORE_JSON_KEY_FILE to a service-account " \
+      "JSON file or PLAY_STORE_SERVICE_ACCOUNT_JSON to its JSON content."
+    )
+  end
+
+  def require_store_credentials!
+    key_file = ENV["PLAY_STORE_JSON_KEY_FILE"].to_s.strip
+    key_data = ENV["PLAY_STORE_SERVICE_ACCOUNT_JSON"].to_s.strip
+    UI.user_error!("PLAY_STORE_JSON_KEY_FILE does not exist: #{key_file}") if !key_file.empty? && !File.file?(key_file)
+    if key_file.empty? && key_data.empty?
+      UI.user_error!(
+        "Google Play credentials are not configured. Set PLAY_STORE_JSON_KEY_FILE or " \
+        "PLAY_STORE_SERVICE_ACCOUNT_JSON; no store upload was attempted."
+      )
+    end
+  end
+
+  def normalized_track(value, fallback = "internal")
+    track = value.to_s.strip
+    track = fallback if track.empty?
+    UI.user_error!("Unsupported Google Play track '#{track}'. Use one of: #{PLAY_TRACKS.join(', ')}") unless PLAY_TRACKS.include?(track)
+    track
+  end
+
+  def normalized_status(value)
+    status = value.to_s.strip
+    status = "draft" if status.empty?
+    UI.user_error!("Unsupported Play release status '#{status}'. Use one of: #{PLAY_STATUSES.join(', ')}") unless PLAY_STATUSES.include?(status)
+    status
+  end
+
+  def release_aab(options = {})
+    explicit = options[:aab].to_s.strip
+    candidates = []
+    candidates << File.expand_path(explicit) unless explicit.empty?
+    candidates.concat(Dir.glob(File.join(@kotlin_root, "build/outputs/bundle/release/*.aab")).sort_by { |path| -File.mtime(path).to_f })
+    candidates << File.join(@repo_root, "dist", "Cardinal-android-release.aab")
+    found = candidates.find { |path| File.file?(path) && File.size?(path) }
+    UI.user_error!("No release AAB found. Run `bundle exec fastlane build_aab` first, or pass aab:/path/to/app.aab.") unless found
+    found
+  end
+
+  def upload_release(track, status, options = {})
+    require_store_credentials!
+    aab = release_aab(options)
+    settings = {
+      package_name: PACKAGE_NAME,
+      aab: aab,
+      track: normalized_track(track),
+      release_status: normalized_status(status),
+      # Store listing text and this version's changelog travel with the release. Images and
+      # screenshots stay off until curated Play-sized captures are added to metadata/android.
+      skip_upload_apk: true,
+      skip_upload_metadata: options.fetch(:skip_metadata, false),
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    }.merge(play_auth_options)
+    rollout = options[:rollout].to_s.strip
+    settings[:rollout] = rollout unless rollout.empty?
+    version_code = options[:version_code].to_s.strip
+    settings[:version_code] = version_code.to_i unless version_code.empty?
+    upload_to_play_store(settings)
+  end
+
+  # ---- Verification and local builds --------------------------------------------------------------
+
+  desc "Validate version metadata, Fastlane configuration and Play Store listing text"
+  lane :verify do
+    run_python(File.join(@repo_root, "scripts/check_version.py"))
+    run_python(File.join(@android_dir, "build_release.py"), "--check")
+    run_python(File.join(@android_dir, "validate_fastlane_metadata.py"))
+    UI.success("Cardinal #{@version} release metadata is consistent")
+  end
+
+  desc "Verify and download pinned Android build inputs without running Gradle"
+  lane :prepare do
+    run_python(File.join(@android_dir, "build_release.py"), "--prepare-only")
+  end
+
+  desc "Clean Gradle build outputs"
+  lane :clean do
+    run_gradle("clean")
+  end
+
+  desc "Run Android JVM unit tests"
+  lane :test do
+    run_gradle("testDebugUnitTest", "--no-daemon", "--stacktrace")
+  end
+
+  desc "Run Android lint on the debug variant"
+  lane :lint do
+    run_gradle("lintDebug", "--no-daemon", "--stacktrace")
+  end
+
+  desc "Build the debug APK and copy it to dist/Cardinal-android-debug.apk"
+  lane :build_debug do
+    run_gradle("assembleDebug", "--no-daemon", "--stacktrace")
+    apk = Dir.glob(File.join(@kotlin_root, "build/outputs/apk/debug/*.apk")).max_by { |path| File.mtime(path) }
+    UI.user_error!("Gradle did not produce a debug APK") unless apk && File.size?(apk)
+    FileUtils.mkdir_p(File.join(@repo_root, "dist"))
+    destination = File.join(@repo_root, "dist", "Cardinal-android-debug.apk")
+    FileUtils.cp(apk, destination)
+    UI.success("Debug APK: #{apk} (copy: #{destination})")
+  end
+
+  desc "Build the signed release APK through build_release.py --signed"
+  lane :build_release do
+    require_release_signing do
+      run_python(File.join(@android_dir, "build_release.py"), "--signed")
+    end
+    apk = Dir.glob(File.join(@kotlin_root, "build/outputs/apk/release/*.apk")).max_by { |path| File.mtime(path) }
+    UI.user_error!("No signed release APK was produced") unless apk && File.size?(apk)
+    UI.success("Release APK: #{apk}")
+  end
+
+  desc "Build the signed release Android App Bundle (AAB) for Google Play"
+  lane :build_aab do
+    require_release_signing do
+      # Same wrapper, local-test and signing checks as the APK path, before Gradle configures.
+      run_python(File.join(@android_dir, "build_release.py"), "--signed", "--check")
+      run_gradle("bundleRelease", "--no-daemon", "--stacktrace")
+    end
+    aab = Dir.glob(File.join(@kotlin_root, "build/outputs/bundle/release/*.aab")).max_by { |path| File.mtime(path) }
+    UI.user_error!("Gradle did not produce a release AAB") unless aab && File.size?(aab)
+    FileUtils.mkdir_p(File.join(@repo_root, "dist"))
+    destination = File.join(@repo_root, "dist", "Cardinal-android-release.aab")
+    FileUtils.cp(aab, destination)
+    UI.success("Release AAB: #{aab} (copy: #{destination})")
+  end
+
+  # ---- Google Play metadata and releases ----------------------------------------------------------
+
+  desc "Upload Play Store listing text and changelog only (no APK/AAB)"
+  lane :metadata do |options|
+    require_store_credentials!
+    release_status = normalized_status(options[:release_status] || ENV["PLAY_RELEASE_STATUS"])
+    upload_to_play_store({
+      package_name: PACKAGE_NAME,
+      track: normalized_track(options[:track] || ENV["PLAY_TRACK"]),
+      release_status: release_status,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_metadata: false,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      validate_only: options[:validate_only] == true || ENV["PLAY_VALIDATE_ONLY"] == "1",
+    }.merge(play_auth_options))
+  end
+
+  desc "Upload an existing release AAB to Google Play (track:, release_status:, rollout:, aab:, skip_metadata:)"
+  lane :upload_store do |options|
+    upload_release(options[:track] || ENV["PLAY_TRACK"] || "internal",
+                   options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "draft", options)
+  end
+
+  desc "Build the signed AAB and upload it to the internal testing track"
+  lane :internal do |options|
+    build_aab unless options[:skip_build]
+    upload_release("internal", options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "draft", options)
+  end
+
+  desc "Build the signed AAB and upload it to the alpha (closed testing) track"
+  lane :alpha do |options|
+    build_aab unless options[:skip_build]
+    upload_release("alpha", options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "draft", options)
+  end
+
+  desc "Build the signed AAB and upload it to the beta (open testing) track"
+  lane :beta do |options|
+    build_aab unless options[:skip_build]
+    upload_release("beta", options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "draft", options)
+  end
+
+  desc "Build the signed AAB and upload it to production (pass rollout:0.1 for a staged rollout)"
+  lane :production do |options|
+    build_aab unless options[:skip_build]
+    upload_release("production", options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "draft", options)
+  end
+
+  desc "Promote an existing Play release between tracks without rebuilding"
+  lane :promote do |options|
+    require_store_credentials!
+    from = normalized_track(options[:from] || ENV["PLAY_PROMOTE_FROM"] || "internal")
+    to = normalized_track(options[:to] || ENV["PLAY_PROMOTE_TO"] || "production")
+    settings = {
+      package_name: PACKAGE_NAME,
+      track: from,
+      track_promote_to: to,
+      track_promote_release_status: normalized_status(options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "draft"),
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    }.merge(play_auth_options)
+    version_code = options[:version_code].to_s.strip
+    settings[:version_code] = version_code.to_i unless version_code.empty?
+    upload_to_play_store(settings)
+  end
+
+  after_all do |lane|
+    UI.success("Fastlane lane '#{lane}' finished for Cardinal #{@version}")
+  end
+
+  error do |lane, exception, options|
+    UI.error("Fastlane lane '#{lane}' failed: #{exception.message}")
+  end
+end

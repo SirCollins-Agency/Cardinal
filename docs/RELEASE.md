@@ -3,13 +3,13 @@
 ## Artifacts
 
 - Package ID: `com.origin.cardinal`
-- Version: `2.4.0` (`versionCode 20400`)
+- Version: `2.5.0` (`versionCode 20500`)
 - Asset name: `Cardinal-android.apk`
 - Stable download URL:
   `https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk`
 - Minimum Android: 8.0 (API 26)
 - ABIs: `arm64-v8a`, `x86_64`
-- Signing: Cardinal's own release key (not upstream Agent Workspace). Cardinal 2.4.0 keeps the
+- Signing: Cardinal's own release key (not upstream Agent Workspace). Cardinal 2.5.0 keeps the
   package and signing identity of Cardinal 1.0.0, so it upgrades earlier Cardinal releases in
   place, and installs side by side with upstream builds. When the release signing secrets are not
   configured, main-branch CI publishes a verified debug-signed fallback APK for manual
@@ -25,7 +25,7 @@ Pushes and pull requests to paths under `for Android/**`, `cardinal-core-rust/**
 
 1. `checks` — Python compile check, JS parse check, web localization checks
    (`tests/web_i18n.test.cjs`), official skill-pack validation, Python Cardinal tests
-   (`test_cardinal_*.py`, including context-recovery tests).
+   (`test_cardinal_*.py`, including context-recovery, lifecycle, identity and scene-manager tests).
 2. `rust` — `cargo test` including cross-language golden vectors and FFI tests.
 3. `android` — installs Rust Android targets, Android SDK 36 / build-tools 35.0.0 / NDK
    27.3.13750724 / CMake 3.22.1, prepares pinned llama.cpp and OpenCL assets, builds the debug APK
@@ -39,14 +39,21 @@ On main pushes and `workflow_dispatch`, the workflow also runs:
    external signing config); otherwise it keeps the debug-signed APK as the published fallback.
    `workflow_dispatch` with `signed_release=true` requires the signed release and fails if the
    secrets are missing.
-5. `release` — downloads the `android-build` artifact, selects the release APK if present else the
+5. `fastlane` — validates the Fastlane DSL, version metadata and Play listing text without secrets.
+6. `release` — downloads the `android-build` artifact, selects the release APK if present else the
    debug APK, verifies it with `apksigner verify --verbose --print-certs`, computes SHA-256 and
-   byte size, and creates or updates GitHub Release `v2.4.0` with `Cardinal-android.apk` and notes
+   byte size, and creates or updates GitHub Release `v2.5.0` with `Cardinal-android.apk` and notes
    containing the build kind, signer, digest and size. The version, tag, title and notes are
    derived from the repository root `VERSION` file; `scripts/check_version.py` verifies that all
    release metadata matches it. The release job runs automatically for every relevant main-branch
    push, so the README's `releases/latest/download/Cardinal-android.apk` link resolves to the latest
    build.
+
+Optional manual Google Play upload (`workflow_dispatch` with `play_track` = `internal`/`beta`/`production`
+and `play_release_status` = `draft`/`in_progress`/`completed`): the Android job builds a signed AAB
+with Fastlane (`bundle exec fastlane build_aab`) when the release signing secrets are configured,
+and the separate `play` job uploads it only when the `PLAY_STORE_SERVICE_ACCOUNT_JSON` secret is
+present. Pushes never upload to Google Play. See [FASTLANE.md](FASTLANE.md).
 
 Optional repository secrets for a signed release (never committed):
 
@@ -92,7 +99,7 @@ unzip -l Cardinal-android.apk | grep -E 'lib/(arm64-v8a|x86_64)/libcardinal_core
 
 Expected facts to verify:
 
-- `package: name='com.origin.cardinal'`, `versionCode='20400'`, `versionName='2.4.0'`
+- `package: name='com.origin.cardinal'`, `versionCode='20500'`, `versionName='2.5.0'`
 - certificate is Cardinal's release key for a signed release, or the documented debug-signed
   fallback signer when the release notes say `Build: debug-signed fallback`
 - both `lib/arm64-v8a/libcardinal_core.so` and `lib/x86_64/libcardinal_core.so` are present

@@ -1,11 +1,13 @@
 # Cardinal documentation
 
-Cardinal 2.4.0 (`com.origin.cardinal`) is a branded, signed Android universal adaptive agent built
+Cardinal 2.5.0 (`com.origin.cardinal`) is a branded, signed Android universal adaptive agent built
 on the mature Agent Workspace for Android 2.9.0 runtime (Apache-2.0). It adds the Cardinal
 Intelligence Fabric, a packaged Rust core, arbitrary GGUF support, context-budget recovery that
 avoids terminal context errors, English-first localization with fallbacks, MCP/UTCP extension
 inventory with explicit consent, verified graph/thread integrity, a unified Models Hub and
-picker, consent-based per-session Charter/Brief/Outcome context, one neutral General-default
+picker, an instant persistent-outbox conversation surface with Android lifecycle recovery, an
+Ambient Scene Manager with T0–T3 fallback tiers, layered local identities with generated avatars
+and presence, background side threads, additive Fastlane signed AAB/Play automation, consent-based per-session Charter/Brief/Outcome context, one neutral General-default
 chat/agent surface, a workspace chip with mid-chat workspace handling, a local-first Profile
 module, risk-based approval previews and audit, first-prompt latency improvements, and an
 optional QVAC local OpenAI-compatible provider adapter alongside the native llama.cpp runtime.
@@ -22,12 +24,14 @@ optional QVAC local OpenAI-compatible provider adapter alongside the native llam
   imports; memory/context behavior on Android 8+ with 3.5–4 GB+ RAM.
 - [BENCHMARKS.md](BENCHMARKS.md) — what the harness measures, what is deliberately not claimed.
 - [RELEASE.md](RELEASE.md) — APK pipeline, verification and release URLs.
+- [FASTLANE.md](FASTLANE.md) — Android Fastlane lanes, signed AAB builds, Play Store metadata and
+  manually triggered track uploads.
 - [fabric/CANDIDATES.md](fabric/CANDIDATES.md) and [fabric/candidates.json](fabric/candidates.json)
   — evaluated but unbundled candidate models and their licence status.
 - [adr/](adr/) — Architecture Decision Records, including TypeScript and the WASM Component Model
   assessment.
 - [../schemas/cardinal.cddl](../schemas/cardinal.cddl) — CDDL schema for internal CBOR records.
-- [../CHANGELOG.md](../CHANGELOG.md) — Cardinal 2.4.0 and inherited upstream history.
+- [../CHANGELOG.md](../CHANGELOG.md) — Cardinal 2.5.0 and inherited upstream history.
 
 ## Verification honesty
 

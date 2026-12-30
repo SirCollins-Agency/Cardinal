@@ -8,7 +8,7 @@
 <p align="center"><strong>你的设备，你的模型，你的规则。</strong><br><em>Consider it handled — then show the proof.</em></p>
 
 <p align="center">
-  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%202.4.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
+  <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/下载%20APK-Cardinal%202.5.0-EA2D48?style=for-the-badge&logo=android&logoColor=white" alt="下载 APK"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a%20%2B%20x86__64-0B7285?style=for-the-badge" alt="arm64-v8a 与 x86_64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5636E8?style=for-the-badge" alt="Apache-2.0"></a>
@@ -16,7 +16,7 @@
 
 Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手机变成私有、本地优先的智能体工作区。它用真实工具规划并执行多步骤任务——文件、PDF、网页、可选 Linux 工具链和 Android 系统操作；开启无障碍服务后，还能按你的要求操作其他应用。模型是可替换的卡匣：你选择的云端 API、局域网里的 Ollama / LocalAI，或通过 llama.cpp 在手机上离线运行的 GGUF 模型。全部打包在一个 APK 中，不需要 Termux 或 root。
 
-**Cardinal 2.4.0** 是当前版本（`com.origin.cardinal`，已签名）。它沿用开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）与 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。2.4.0 新增以“通用”为默认的单一对话/智能体界面、更顺手的模型选择与导入、输入区工作区标签及对话中切换/创建与知识库引导、本地优先的资料模块（头像、身份与隐私控制）、基于风险的审批预览/撤销/范围与审计、首轮提示词延迟与稳定性改进，以及作为可选本地 OpenAI 兼容服务商适配器的 QVAC（原生 llama.cpp 运行时保持不变）。详见 [docs/](docs/README.md)。
+**Cardinal 2.5.0** 是当前版本（`com.origin.cardinal`，已签名）。它沿用开源 Android 智能体运行时 [Agent Workspace for Android](https://github.com/WhitePepperLambSoup/agent-workspace-android)（Apache-2.0）与 Cardinal **Intelligence Fabric**：规范化 CBOR 信封、可解释的模型路由、本地事件溯源上下文图、构建进 APK 并由 Android 运行时调用的 Rust 核心库，以及以证据为先的基准工具。2.5.0 让对话即时而安静：乐观发送与持久化发件箱、会话缓存切换、即时恢复、按动画帧流式呈现，以及跨配置变更与渲染进程恢复保持存活的 Android WebView。新增整合的上下文与工具面板、内联模型设置、能力注册表、内联产物编辑、后台侧线程和更丰富的输入；环境场景管理器支持自动/静态/流动/工作室模式与安全降级；分层本地身份提供生成头像、在线状态、独立助手身份与沉浸式头像查看。Fastlane 提供签名 AAB 构建和需手动触发、凭据校验的 Google Play 上传，不改变自动发布的 GitHub Release 下载。详见 [docs/](docs/README.md)。
 
 ## 下载 APK
 
@@ -24,7 +24,7 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
   <a href="https://github.com/SirCollins-Agency/Cardinal/releases/latest/download/Cardinal-android.apk"><img src="https://img.shields.io/badge/⬇%20下载%20Cardinal--android.apk-ED263E?style=for-the-badge" alt="下载 Cardinal-android.apk"></a>
 </p>
 
-点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 2.4.0 使用独立包名（`com.origin.cardinal`），可直接覆盖升级 Cardinal 1.0.0、2.1.0、2.2.0 与 2.3.0，并与上游 Agent Workspace 共存，不会覆盖升级上游版本。推送到 main 分支会自动发布最新 APK；未配置发布签名密钥时，发布会提供经校验的调试签名回退包，供手动安装。
+点击上方 **下载 APK**（或打开 [Releases](https://github.com/SirCollins-Agency/Cardinal/releases)）下载并安装 `Cardinal-android.apk`。发布说明会给出 APK 的 SHA-256，GitHub 也会提供资产摘要。Cardinal 2.5.0 使用独立包名（`com.origin.cardinal`），可直接覆盖升级 Cardinal 1.0.0、2.1.0、2.2.0、2.3.0 与 2.4.0，并与上游 Agent Workspace 共存，不会覆盖升级上游版本。推送到 main 分支会自动发布最新 APK；未配置发布签名密钥时，发布会提供经校验的调试签名回退包，供手动安装。
 
 - **系统要求：** Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`，推荐）或 `x86_64`，3.5–4 GB 及以上内存级别（推荐 4 GB；3.5–4 GB 手机以 0.8B Q4 模型为主）；纯 32 位系统无法安装。
 - **界面：** 由系统 Android System WebView（Chromium 80+）渲染；WebView 缺失或过旧时会说明原因并引导更新。
@@ -32,7 +32,17 @@ Cardinal 把一台 Android 8.0+（API 26+）、3.5–4 GB 及以上内存的手�
 - **更新：** 应用内更新器在启动时及约每 12 小时检查本仓库 Releases，校验 SHA-256、版本号和签名身份后才提示安装。
 - **验证状态：** APK 由本仓库 GitHub Actions 构建并签名，详见 [Release verification](docs/RELEASE.md)；依赖真实设备或无障碍体验的结论在 [docs/BENCHMARKS.md](docs/BENCHMARKS.md) 中如实标注，未把模拟器结果当作真机结果。
 
-## Cardinal 2.4.0 新增内容
+## Cardinal 2.5.0 新增内容
+
+- **即时安静的对话：** 发送采用乐观更新并进入持久化本机发件箱，输入区不再等待；切换会话立即显示缓存内容并在后台刷新；回复按动画帧增量呈现，Mermaid 仅在完成后渲染，媒体与历史按需加载。
+- **Android 生命周期韧性：** WebView 在旋转、深色模式、字号与语言变化时保持存活；渲染进程丢失时原地恢复；本地记录生命周期诊断；重连不重放旧事件。
+- **整合的输入区与工具：** 一个“上下文与工具”面板汇集模型、工作区、附件、专家团、知识库与能力面板；模型设置内联显示而不阻塞发送；工具步骤折叠为一行安静的过程摘要；来源只显示真实工具结果；提供消息更多操作与内联产物编辑。
+- **环境场景管理器：** 外观、环境效果、对话与能力解耦。背景可选自动、静态、流动或工作室，并按“平静 → 轻盈 → 环境工作室 → 互动工作室”逐级降级，带熔断、海报画面延续、空闲能力探测，以及减少动画/内存紧张/回答中的保护。
+- **分层身份与头像查看：** 确定性的本机默认头像、存放在本机的缩略图与 data URI 迁移、真实在线状态、独立助手身份、工作室在场状态，以及折叠 → 展开 → 沉浸的头像查看器，支持点按、双击、双指缩放、拖动、下滑与自动收起。
+- **后台侧线程与更丰富输入：** 把请求交给后台对话而不离开当前对话；语音播放可被打断，支持相机/照片/截图/文件/剪贴板/分享输入；可关闭的本地建议；可选头像景深/视差与轻微动态。
+- **Android Fastlane：** 签名 AAB 构建、五种语言的 Play 元数据校验，以及通过 `workflow_dispatch` 手动触发且需要凭据的 Play 轨道上传；GitHub Releases 继续在 `v<VERSION>` 发布 `Cardinal-android.apk`。
+
+### Cardinal 2.4.0 改进
 
 - **单一中性的助手界面：** 默认模式为“通用”。Cardinal 能直接回答时直接回答，需要时在当前权限下使用工具；不需要先选模式或工作区就能输入。回答（只读）与计划（先计划）保留为上下文面板中的可选执行约束，并兼容已有的 `plan_mode` / `answer_mode` 载荷。
 - **选择模型即可开始：** 服务商、已下载和导入 GGUF 模型的模型选择/导入基础统一；可在选择器中选模型或导入后立即输入，不会被工作区设置或重复提示词扫描阻塞。提示词各段只渲染一次，工作区提示词上下文短暂缓存，Android 把动态提示词组装与文件快照放到主路径之外并行处理。

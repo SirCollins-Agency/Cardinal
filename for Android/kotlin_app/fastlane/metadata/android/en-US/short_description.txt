@@ -1,0 +1,1 @@
+Local-first Android AI agent with files, tools and on-device models.

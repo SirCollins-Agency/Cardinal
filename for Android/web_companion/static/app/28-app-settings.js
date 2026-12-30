@@ -10,6 +10,7 @@
   const settingReaders = {
     theme: () => preferences.theme, text_size: () => preferences.textSize, style: () => preferences.style,
     accent: () => preferences.accent, motion: () => preferences.motion, language: () => preferences.language,
+    living_background: () => preferences.livingBackground || "auto",
     quick_actions: () => onOff(preferences.quickActions), haptics: () => onOff(preferences.haptics),
     model: () => settings.model || null, reasoning_effort: () => settings.reasoning_effort, execution_mode: () => settings.autonomy,
     floating_ball: () => { const value = nativeJson("getGlobalEntry"); return value ? onOff(!!value.floating_ball) : null; },
@@ -53,6 +54,7 @@
     style: [t("界面风格"), { solid: t("标准"), glass: t("液态玻璃") }],
     accent: [t("主题色"), { teal: t("青绿"), blue: t("蓝"), violet: t("紫"), amber: t("琥珀"), rose: t("玫红") }],
     motion: [t("动画"), { auto: t("跟随系统"), full: t("完整"), reduced: t("减少"), off: t("关闭") }],
+    living_background: [t("动态背景"), { auto: t("自动"), static: t("静态"), live: t("流动"), studio: t("工作室") }],
     // Each language by its own name, as the Appearance page lists them.
     language: [t("界面语言"), Object.fromEntries([...$("languageSelector").options].map((option) => [option.value, option.textContent]))],
     quick_actions: [t("输入框上方的快捷任务"), onOffLabels], haptics: [t("触感反馈"), onOffLabels],
@@ -74,6 +76,7 @@
     language: (value) => setControl($("languageSelector"), value),
     style: (value) => chooseAppearance("style", value),
     accent: (value) => chooseAppearance("accent", value),
+    living_background: (value) => setLivingBackgroundMode(value),
     quick_actions: (value) => setToggle(elements.quickActionsToggle, value === "on"),
     haptics: (value) => setToggle(elements.hapticsToggle, value === "on"),
     reasoning_effort: (value) => { applyQuickEffort(value); flushQuickEffort(); },
@@ -155,11 +158,43 @@
       const status = document.createElement("p");
       status.className = "setting-hint";
       status.setAttribute("role", "status");
+      let previous = current;
+      let undoButton = null;
       const applied = () => {
-        button.disabled = later.disabled = true;
-        status.textContent = t("已应用");
+        button.disabled = true;
+        later.disabled = false;
+        later.textContent = t("撤销更改");
+        status.textContent = t("已应用，可随时撤销");
         haptic(16);
         void syncAppSettings();
+        if (!undoButton) {
+          undoButton = document.createElement("button");
+          undoButton.type = "button";
+          undoButton.className = "button-secondary";
+          undoButton.textContent = t("撤销");
+          undoButton.hidden = true;
+          actions.append(undoButton);
+          undoButton.addEventListener("click", async () => {
+            if (typeof previous !== "string" || undoButton.disabled) return;
+            if (restartingSettings.has(args.setting) && activeTask) { status.textContent = t("任务结束后再点「撤销」：这一项要重启引擎。"); return; }
+            undoButton.disabled = true;
+            try {
+              const restoring = settingAppliers[args.setting](previous);
+              if (typeof restoring?.then === "function") await restoring;
+              undoButton.hidden = true;
+              button.disabled = false;
+              later.textContent = t("不用了");
+              status.textContent = t("已撤销更改");
+              haptic(12);
+              void syncAppSettings();
+            } catch (error) {
+              undoButton.disabled = false;
+              status.textContent = localizeError(error.message);
+            }
+          });
+        }
+        undoButton.hidden = false;
+        undoButton.disabled = false;
       };
       button.addEventListener("click", () => {
         if (restartingSettings.has(args.setting) && activeTask) { status.textContent = t("任务结束后再点「应用更改」：这一项要重启引擎。"); return; }
@@ -170,7 +205,7 @@
           else applied();
         } catch (error) { status.textContent = error.message; }
       });
-      later.addEventListener("click", () => box.remove());
+      later.addEventListener("click", () => { if (button.disabled && !undoButton?.hidden) { undoButton.click(); } else box.remove(); });
       const actions = document.createElement("div");
       actions.className = "setting-proposal-actions";
       actions.append(button, later);

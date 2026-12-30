@@ -144,11 +144,23 @@
     style: ["solid", "glass"], accent: ["teal", "blue", "violet", "amber", "rose"], motion: ["auto", "full", "reduced", "off"], language: ["auto", "zh", "zh-Hant", "en", "ja", "ko"],
     // 2.7 dropped iris, bokeh, grid and ribbon: a stored one of those falls back to aurora.
     backdrop: ["aurora", "sunset", "ocean", "meadow", "sand", "dusk", "graphite", "plain", "custom"],
+    livingBackground: ["auto", "static", "live", "studio"],
   };
+  const storedPreferences = readStorage(settingsKey, {});
   const preferences = {
     theme: "system", textSize: "normal", quickActions: true, haptics: true, style: "solid", accent: "teal", motion: "auto", language: "auto", backdrop: "aurora",
-    ...readStorage(settingsKey, {}),
+    livingBackground: "auto",
+    ...storedPreferences,
   };
+  // Older installs had only the two backdrop switches: carry their choice into the living mode.
+  if (storedPreferences && typeof storedPreferences === "object" && storedPreferences.livingBackground === undefined) {
+    const studio = storedPreferences.studioBackdrop !== false;
+    const live = storedPreferences.liveBackdrop !== false;
+    if (!studio && !live) preferences.livingBackground = "static";
+    else if (studio && !live) preferences.livingBackground = "studio";
+    else if (!studio && live) preferences.livingBackground = "live";
+    else preferences.livingBackground = "auto";
+  }
   for (const [key, allowed] of Object.entries(appearanceChoices)) {
     if (!allowed.includes(preferences[key])) preferences[key] = allowed[key === "textSize" ? 1 : 0];
   }
@@ -530,8 +542,8 @@
     elements.quickActionsToggle.checked = !!preferences.quickActions;
     elements.hapticsToggle.checked = !!preferences.haptics;
     syncSystemBars();
-    syncStudioBackdrop();
-    syncLiveBackdrop();
+    if (typeof syncSceneManager === "function") syncSceneManager("appearance");
+    else { syncStudioBackdrop(); syncLiveBackdrop(); }
     // Home screen widgets take the chosen style (their glass needs no backdrop-filter support).
     try { bridge?.setWidgetStyle?.(preferences.style === "glass" ? "glass" : "solid"); } catch { /* Older APKs have no widgets. */ }
   }

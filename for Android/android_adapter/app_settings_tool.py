@@ -26,6 +26,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
     "style": {"title": "界面风格", "choices": {"solid": "标准", "glass": "液态玻璃"}, "page": "appearance"},
     "accent": {"title": "主题色", "choices": {"teal": "青绿", "blue": "蓝", "violet": "紫", "amber": "琥珀", "rose": "玫红"}, "page": "appearance"},
     "motion": {"title": "动画", "choices": {"auto": "跟随系统", "full": "完整", "reduced": "减少", "off": "关闭"}, "page": "appearance"},
+    "living_background": {"title": "动态背景", "choices": {"auto": "自动", "static": "静态", "live": "流动", "studio": "工作室"}, "page": "appearance"},
     "language": {"title": "界面语言", "choices": {"auto": "跟随系统", "zh": "简体中文", "zh-Hant": "繁體中文", "en": "English", "ja": "日本語", "ko": "한국어"}, "page": "appearance"},
     "quick_actions": {"title": "输入框上方的快捷任务", "choices": _ON_OFF, "page": "appearance"},
     "haptics": {"title": "触感反馈", "choices": _ON_OFF, "page": "appearance"},

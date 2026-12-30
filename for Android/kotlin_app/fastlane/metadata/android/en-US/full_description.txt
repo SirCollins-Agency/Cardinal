@@ -1,0 +1,19 @@
+Cardinal turns an Android phone into a private, local-first agent workspace.
+
+Ask in plain language. Cardinal answers directly, works through multi-step tasks, and uses the tools you allow: files and PDFs, web research, a workspace, knowledge collections, local or cloud models, and optional on-device GGUF models.
+
+Your device, your model, your rules:
+• Choose cloud providers, a model on your LAN, or an on-device model.
+• Privacy controls keep local-only work on the phone and ask before sensitive actions.
+• Profiles stay local-first, with assistant identity, presence and privacy controls.
+• Approvals show risk and what will change. High-risk actions ask first.
+
+Built for real phones:
+• Fast optimistic chat, offline outbox, cached conversations and instant resume.
+• Calm composer with Context & tools, inline model setup and message actions.
+• Ambient Scene Manager with Automatic, Static, Live and Studio backgrounds.
+• Background side threads, inline artifacts, voice input, camera, files, clipboard and shares.
+
+Cardinal is open source under Apache-2.0. No account is required to start; you choose the model provider and keep control of your data.
+
+Source and releases: https://github.com/SirCollins-Agency/Cardinal

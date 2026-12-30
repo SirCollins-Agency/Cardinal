@@ -1,5 +1,83 @@
 # Changelog
 
+## 2.5.0 — 2026-12-30
+
+Cardinal 2.5.0 (`com.origin.cardinal`, versionCode 20500) is the next-generation performance, calm
+UX, ambient identity and release-automation release. It upgrades Cardinal 2.4.0 and earlier in
+place while preserving local-first privacy, approvals, workspaces, profiles and existing data.
+
+### English
+
+- **P0 performance and lifecycle:** optimistic send with a persistent on-device outbox
+  (`static/app/01-outbox.js`); non-blocking composer; stale-while-revalidate cached conversation
+  switching with scroll persistence; instant resume; animation-frame streaming; polling decoupled
+  from secondary queries; normal status chatter removed; Mermaid rendered only on completion;
+  lazy media/history; heavy effects suspended during streaming or memory pressure; Android WebView
+  kept across configuration changes (`orientation`, `screenSize`, `uiMode`, `density`, `fontScale`,
+  `locale`, etc.); in-place renderer recovery/reload/reconnect; page-generation event filtering so
+  queued events are not replayed; bounded local lifecycle diagnostics.
+- **P1 calm chat and tools:** consolidated **Context & tools** sheet (model, workspace, attachments,
+  expert team, knowledge, capability palette); inline model setup instead of a send gate;
+  collapsed process summary; real tool-result-only sources disclosure; message overflow actions;
+  inline artifact editing with save/undo; conversational app-setting proposals with apply and undo.
+  A lazy, 60-second cached capability registry (`/mobile/capabilities`, with static fallback) drives
+  prompts, slash commands, composer suggestions, the action palette and Android share.
+- **P2 ambient scenes:** Ambient Scene Manager (`static/app/31-scene-manager.js`) decouples
+  appearance, ambient effects, chat and capabilities; one active scene with T0 Calm → T1 Light →
+  T2 Ambient Studio → T3 Interactive Studio fallback ladder; circuit breaker, poster continuity,
+  idle bounded capability probe, discoverable Living background mode (Automatic/Static/Live/Studio)
+  and guards for reduced motion, low memory, long replies, resize and backgrounding.
+- **P2 layered identity:** local avatar thumbnails and assets with migration from data URIs;
+  deterministic generated default avatar; real presence states and messages; separate assistant
+  identity; Studio presence; collapsed → expanded → immersive avatar viewer with tap, double-tap,
+  pinch, pan, swipe and auto-collapse; optional local-only depth/parallax and subtle motion;
+  accessibility labels, keyboard/focus handling and reduced-motion fallbacks.
+- **P3 background threads and rich input:** side-thread delegation creates a separate conversation
+  and task tracked by existing background-task notices without switching the current chat; voice
+  interruption and continuous conversation; camera/photos/screenshots/files/clipboard/share input;
+  dismissible local personalization suggestions; deeper inline artifact editing.
+- **Release automation and Fastlane:** additive `fastlane/` configuration (Fastlane pinned to
+  2.243.1) with verification, debug/release APK and signed AAB lanes, metadata-only and explicit
+  track upload lanes, and validated Play listing text/changelogs in `en-US`, `zh-CN`, `zh-TW`,
+  `ja-JP`, `ko-KR`. GitHub Releases remain automatic (`v<VERSION>` + `Cardinal-android.apk`); Play
+  uploads run only via manual `workflow_dispatch`, require signing plus
+  `PLAY_STORE_SERVICE_ACCOUNT_JSON`, and never use debug/unsigned builds.
+- **Verification:** web localization coverage extended to all new strings in English, Simplified
+  and Traditional Chinese, Japanese and Korean; tests cover profile avatar assets/presence,
+  lifecycle/config recovery, scene manager, capability registry, side threads, inline setup,
+  artifact editing and Fastlane metadata/workflow gates. Device-dependent claims remain
+  explicitly unmeasured.
+
+### 中文
+
+- **P0 性能与生命周期：** 乐观发送与持久化本机发件箱；输入区不阻塞；会话切换先显示缓存再后台
+  刷新并记住滚动位置；即时恢复；按动画帧增量流式呈现；轮询与次要查询解耦；移除常规状态刷屏；
+  Mermaid 仅完成后渲染；媒体与历史按需加载；流式回复或内存紧张时暂停重效果；Android WebView
+  在旋转、字号、深色模式、语言等配置变化时保持存活；渲染进程丢失时原地恢复/重载/重连；按页面
+  代次过滤事件，重连不重放旧事件；本地有限生命周期诊断日志。
+- **P1 平静对话与工具：** 整合的“上下文与工具”面板；内联模型设置替代发送前弹窗；折叠过程
+  摘要；仅展示真实工具结果的来源；消息更多操作；内联产物编辑与保存/撤销；可确认/撤销的设置
+  建议。懒加载、缓存 60 秒的能力注册表（`/mobile/capabilities`，失败时用静态目录）驱动提示词、
+  斜杠命令、输入区建议、能力面板与 Android 分享。
+- **P2 环境场景：** 环境场景管理器解耦外观、环境效果、对话与能力；同一时间仅一个活动场景，
+  按“平静 → 轻盈 → 环境工作室 → 互动工作室”降级；熔断、海报延续、空闲能力探测、可发现的
+  动态背景模式（自动/静态/流动/工作室），并保护减少动画、低内存、长回复、尺寸变化和后台切换。
+- **P2 分层身份：** 本机头像缩略图与资源并从 data URI 迁移；确定性生成默认头像；真实在线状态；
+  独立助手身份；工作室在场状态；折叠 → 展开 → 沉浸头像查看器，支持点按、双击、双指缩放、
+  拖动、下滑与自动收起；可选仅本机的景深/视差与轻微动态；无障碍、键盘焦点与减少动画回退。
+- **P3 后台线程与丰富输入：** 侧线程在独立会话与任务中运行并沿用后台任务完成通知，不切换当前
+  对话；语音打断与连续语音；相机/照片/截图/文件/剪贴板/分享输入；可关闭的本地个性化建议；
+  更深入的内联产物编辑。
+- **发布自动化与 Fastlane：** 附加式 `fastlane/` 配置（固定 Fastlane 2.243.1），提供校验、
+  调试/发布 APK、签名 AAB、仅元数据与显式轨道上传通道，以及五种语言的已校验 Play 文案。
+  GitHub Releases 仍自动发布 `v<VERSION>` + `Cardinal-android.apk`；Play 上传仅在手动
+  `workflow_dispatch` 触发，需要签名和 `PLAY_STORE_SERVICE_ACCOUNT_JSON`，绝不使用调试或未签名包。
+- **验证：** 新增文案的英、简中、繁中、日、韩本地化覆盖；测试覆盖头像资源/状态、生命周期与
+  配置恢复、场景管理器、能力注册表、侧线程、内联设置、产物编辑与 Fastlane 元数据/工作流门禁。
+  依赖真机的结论仍明确标注为未测量。
+
+---
+
 ## 2.4.0 — 2026-12-29
 
 Cardinal 2.4.0 (`com.origin.cardinal`, versionCode 20400) turns Cardinal into one neutral

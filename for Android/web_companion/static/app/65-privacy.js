@@ -172,7 +172,17 @@
 
   // A task that failed because the network went away is sent again once the phone is online.
   window.addEventListener("online", () => {
-    if (disposed || activeTask || !retryTask?.offlineFailure || !retryTask.inputText) return;
+    if (disposed) return;
+    if (typeof outboxQueueRetryable === "function") outboxQueueRetryable(currentSessionId);
+    if (activeTask) return;
+    if (typeof flushOutbox === "function" && typeof outboxForSession === "function" && outboxForSession(currentSessionId).some((entry) => entry.state === "queued")) {
+      // The persistent outbox owns the retry (same request_id): do not send a second copy.
+      retryTask = null;
+      void flushOutbox(currentSessionId);
+      return;
+    }
+    if (typeof flushOutbox === "function") void flushOutbox(currentSessionId);
+    if (!retryTask?.offlineFailure || !retryTask.inputText) return;
     retryTask.offlineFailure = false;
     void sendPrompt(retryTask.inputText, retryTask.attachments, retryTask.route);
   });

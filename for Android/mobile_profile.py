@@ -8,6 +8,9 @@ off; the prompt suffix is deliberately compact and limited to preferences.
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import os
 import re
@@ -22,13 +25,25 @@ MAX_NAME_CHARS = 80
 MAX_ROLE_CHARS = 120
 MAX_BIO_CHARS = 600
 MAX_AVATAR_CHARS = 700_000
+MAX_THUMB_CHARS = 60_000
+MAX_PRESENCE_MESSAGE_CHARS = 80
 _AVATAR_DATA = re.compile(r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$")
+_ASSET_NAME = re.compile(r"^[A-Za-z0-9_-]{1,120}\.(png|jpg|jpeg|webp)$")
+_ASSET_MEDIA = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
 _PRESET_ACCENTS = ("teal", "blue", "violet", "amber", "rose", "ocean", "forest")
 _RESPONSE_STYLES = ("balanced", "concise", "detailed")
 _TONES = ("neutral", "friendly", "formal")
 _LANGUAGES = ("auto", "en", "zh", "zh-Hant", "ja", "ko")
+_PRESENCE_STATES = ("auto", "available", "busy", "away", "focus", "offline")
 _URLS = re.compile(r"https?://", re.IGNORECASE)
-_DEFAULT_AVATAR = {"kind": "initials", "preset": "teal", "image": ""}
+_DEFAULT_AVATAR = {"kind": "initials", "preset": "teal", "image": "", "thumb": "", "asset": "", "thumb_asset": ""}
+_DEFAULT_PRESENCE = {"state": "auto", "message": ""}
+_DEFAULT_ASSISTANT = {
+    "name": "Cardinal",
+    "role": "",
+    "avatar": {"kind": "preset", "preset": "teal", "image": "", "thumb": "", "asset": "", "thumb_asset": ""},
+    "presence": "auto",
+}
 _DEFAULT_PREFERENCES = {
     "response_style": "balanced",
     "tone": "neutral",
@@ -69,6 +84,30 @@ def _text(value: object, field: str, limit: int, *, required: bool = False) -> s
     return cleaned
 
 
+def _clean_data_url(value: object, field: str, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    cleaned = value.strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) > limit:
+        raise ValueError(f"{field} is too large; choose a smaller image")
+    if not _AVATAR_DATA.match(cleaned):
+        raise ValueError("avatar must be a PNG, JPEG or WebP image")
+    return cleaned
+
+
+def _clean_asset_name(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    cleaned = value.strip()
+    if not cleaned:
+        return ""
+    if not _ASSET_NAME.match(cleaned):
+        raise ValueError("avatar asset is invalid")
+    return cleaned
+
+
 def _clean_avatar(value: object) -> dict[str, str]:
     if not isinstance(value, dict):
         return dict(_DEFAULT_AVATAR)
@@ -78,18 +117,74 @@ def _clean_avatar(value: object) -> dict[str, str]:
     preset = value.get("preset", "teal")
     if preset not in _PRESET_ACCENTS:
         preset = "teal"
-    image = value.get("image", "")
-    if not isinstance(image, str):
-        image = ""
-    image = image.strip()
-    if image:
-        if len(image) > MAX_AVATAR_CHARS:
-            raise ValueError("avatar image is too large; choose a smaller image")
-        if not _AVATAR_DATA.match(image):
-            raise ValueError("avatar must be a PNG, JPEG or WebP image")
-    if kind == "image" and not image:
+    image = _clean_data_url(value.get("image", ""), "avatar image", MAX_AVATAR_CHARS)
+    thumb = _clean_data_url(value.get("thumb", ""), "avatar thumbnail", MAX_THUMB_CHARS)
+    asset = _clean_asset_name(value.get("asset", ""))
+    thumb_asset = _clean_asset_name(value.get("thumb_asset", ""))
+    if kind == "image" and not (image or thumb or asset or thumb_asset):
         kind = "initials"
-    return {"kind": kind, "preset": preset, "image": image}
+    return {
+        "kind": kind,
+        "preset": preset,
+        "image": image,
+        "thumb": thumb,
+        "asset": asset,
+        "thumb_asset": thumb_asset,
+    }
+
+
+def _image_bytes_from_data_url(data_url: str) -> tuple[bytes, str]:
+    match = re.match(r"^data:image/(png|jpeg|webp);base64,(.*)$", data_url, re.DOTALL)
+    if not match:
+        raise ValueError("avatar must be a PNG, JPEG or WebP image")
+    kind, encoded = match.group(1), re.sub(r"\s+", "", match.group(2))
+    try:
+        payload = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise ValueError("avatar image data is invalid") from error
+    if not payload or len(payload) > 1_500_000:
+        raise ValueError("avatar image is too large; choose a smaller image")
+    extension = {"jpeg": "jpg", "png": "png", "webp": "webp"}[kind]
+    if extension == "png" and not payload.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("avatar image data is invalid")
+    if extension == "jpg" and not payload.startswith(b"\xff\xd8\xff"):
+        raise ValueError("avatar image data is invalid")
+    if extension == "webp" and not (payload.startswith(b"RIFF") and payload[8:12] == b"WEBP"):
+        raise ValueError("avatar image data is invalid")
+    return payload, extension
+
+
+def _clean_presence(value: object, base: dict[str, Any] | None = None) -> dict[str, Any]:
+    fallback = dict(_DEFAULT_PRESENCE)
+    if isinstance(base, dict):
+        fallback.update({key: base[key] for key in ("state", "message") if key in base})
+    if value is None:
+        return fallback
+    if not isinstance(value, dict):
+        raise ValueError("presence must be an object")
+    state = value.get("state", fallback["state"])
+    if state not in _PRESENCE_STATES:
+        raise ValueError("presence state is invalid")
+    message = _text(value.get("message", fallback.get("message", "")), "presence message", MAX_PRESENCE_MESSAGE_CHARS)
+    return {"state": state, "message": message}
+
+
+def _clean_assistant(value: object, base: dict[str, Any] | None = None) -> dict[str, Any]:
+    previous = base if isinstance(base, dict) else _DEFAULT_ASSISTANT
+    if not isinstance(value, dict):
+        return {
+            "name": previous.get("name", "Cardinal"),
+            "role": previous.get("role", ""),
+            "avatar": _clean_avatar(previous.get("avatar", _DEFAULT_ASSISTANT["avatar"])),
+            "presence": previous.get("presence", "auto") if previous.get("presence") in _PRESENCE_STATES else "auto",
+        }
+    name = _text(value.get("name", previous.get("name", "Cardinal")), "assistant name", MAX_NAME_CHARS, required=True)
+    role = _text(value.get("role", previous.get("role", "")), "assistant role", MAX_ROLE_CHARS)
+    avatar = _clean_avatar(value["avatar"] if "avatar" in value else previous.get("avatar", _DEFAULT_ASSISTANT["avatar"]))
+    presence = value.get("presence", previous.get("presence", "auto"))
+    if presence not in _PRESENCE_STATES:
+        raise ValueError("presence state is invalid")
+    return {"name": name, "role": role, "avatar": avatar, "presence": presence}
 
 
 def _clean_preferences(value: object, base: dict[str, Any]) -> dict[str, Any]:
@@ -154,6 +249,10 @@ def _clean_profile(
     privacy = _clean_privacy(
         value.get("privacy", {}), base.get("privacy", _DEFAULT_PRIVACY)
     )
+    presence = _clean_presence(
+        value["presence"] if "presence" in value else base.get("presence", _DEFAULT_PRESENCE),
+        base.get("presence"),
+    )
     return {
         "id": profile_id or str(uuid4()),
         "name": name,
@@ -163,6 +262,7 @@ def _clean_profile(
         "avatar": avatar,
         "preferences": preferences,
         "privacy": privacy,
+        "presence": presence,
         "created_at": base.get("created_at") or now,
         "updated_at": now if touch else (base.get("updated_at") or now),
     }
@@ -186,6 +286,7 @@ class ProfileStore:
     def __init__(self, data_dir: str | os.PathLike[str]) -> None:
         self.data_dir = Path(data_dir).expanduser().resolve()
         self.path = self.data_dir / "profile" / "profile-v1.json"
+        self.assets_dir = self.path.parent / "assets"
 
     def _read(self) -> dict[str, Any]:
         try:
@@ -194,7 +295,8 @@ class ProfileStore:
             document = None
         if not isinstance(document, dict) or document.get("version") != 1:
             profile = _default_profile()
-            return {"version": 1, "active_id": profile["id"], "profiles": [profile]}
+            return {"version": 1, "active_id": profile["id"], "profiles": [profile],
+                    "assistant": _clean_assistant(_DEFAULT_ASSISTANT)}
         profiles: list[dict[str, Any]] = []
         seen: set[str] = set()
         for raw in document.get("profiles", []):
@@ -214,9 +316,78 @@ class ProfileStore:
         active_id = document.get("active_id")
         if active_id not in seen:
             active_id = profiles[0]["id"]
-        return {"version": 1, "active_id": active_id, "profiles": profiles}
+        try:
+            assistant = _clean_assistant(document.get("assistant", _DEFAULT_ASSISTANT))
+        except ValueError:
+            assistant = _clean_assistant(_DEFAULT_ASSISTANT)
+        return {"version": 1, "active_id": active_id, "profiles": profiles, "assistant": assistant}
+
+    def _store_asset(self, profile_id: str, data_url: str, *, thumb: bool = False) -> str:
+        payload, extension = _image_bytes_from_data_url(data_url)
+        digest = hashlib.sha256(payload).hexdigest()[:16]
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", profile_id)[:32] or "profile"
+        filename = f"{safe_id}-{digest}{'-thumb' if thumb else ''}.{extension}"
+        self.assets_dir.mkdir(parents=True, exist_ok=True)
+        target = self.assets_dir / filename
+        if not target.is_file():
+            temporary = target.with_suffix(target.suffix + ".tmp")
+            temporary.write_bytes(payload)
+            os.replace(temporary, target)
+        return filename
+
+    def _migrate_avatar(self, profile_id: str, avatar: dict[str, Any]) -> bool:
+        """Move inline data URLs into local thumbnail/image assets (keeps profile JSON small)."""
+        changed = False
+        image = avatar.get("image") if isinstance(avatar, dict) else ""
+        if isinstance(image, str) and image.startswith("data:image/"):
+            avatar["asset"] = self._store_asset(profile_id, image, thumb=False)
+            avatar["image"] = ""
+            changed = True
+        thumb = avatar.get("thumb") if isinstance(avatar, dict) else ""
+        if isinstance(thumb, str) and thumb.startswith("data:image/"):
+            avatar["thumb_asset"] = self._store_asset(profile_id, thumb, thumb=True)
+            avatar["thumb"] = ""
+            changed = True
+        if avatar.get("kind") == "image" and not (avatar.get("asset") or avatar.get("thumb_asset")):
+            avatar["kind"] = "preset" if avatar.get("preset") else "initials"
+            changed = True
+        return changed
+
+    def _migrate_document_assets(self, document: dict[str, Any]) -> None:
+        for profile in document.get("profiles", []):
+            if isinstance(profile, dict) and isinstance(profile.get("avatar"), dict):
+                self._migrate_avatar(str(profile.get("id") or "profile"), profile["avatar"])
+        assistant = document.get("assistant")
+        if isinstance(assistant, dict) and isinstance(assistant.get("avatar"), dict):
+            self._migrate_avatar("assistant", assistant["avatar"])
+
+    def _asset_data_url(self, filename: str) -> str:
+        if not filename or not _ASSET_NAME.match(filename):
+            return ""
+        path = self.assets_dir / filename
+        if not path.is_file():
+            return ""
+        extension = filename.rsplit(".", 1)[-1].lower()
+        media = _ASSET_MEDIA.get(extension, "image/jpeg")
+        try:
+            if path.stat().st_size > 1_500_000:
+                return ""
+            encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        except OSError:
+            return ""
+        return f"data:{media};base64,{encoded}"
+
+    def _hydrate_avatar(self, avatar: dict[str, Any]) -> dict[str, Any]:
+        result = dict(avatar)
+        # The small thumbnail is inlined for instant lists; the full image is fetched on demand.
+        if not result.get("thumb") and result.get("thumb_asset"):
+            result["thumb"] = self._asset_data_url(str(result["thumb_asset"]))
+        result["has_image"] = bool(result.get("image") or result.get("asset") or result.get("thumb")
+                                   or result.get("thumb_asset"))
+        return result
 
     def _write(self, document: dict[str, Any]) -> None:
+        self._migrate_document_assets(document)
         encoded = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
             raise OSError("profile storage exceeds its limit")
@@ -226,22 +397,39 @@ class ProfileStore:
         os.replace(temporary, self.path)
 
     def _public(self, document: dict[str, Any]) -> dict[str, Any]:
+        profiles = []
+        for profile in document["profiles"]:
+            public_profile = dict(profile)
+            if isinstance(public_profile.get("avatar"), dict):
+                public_profile["avatar"] = self._hydrate_avatar(public_profile["avatar"])
+            profiles.append(public_profile)
         active = next(
-            (profile for profile in document["profiles"] if profile["id"] == document["active_id"]),
-            document["profiles"][0],
+            (profile for profile in profiles if profile["id"] == document["active_id"]),
+            profiles[0],
         )
+        assistant = _clean_assistant(document.get("assistant", _DEFAULT_ASSISTANT))
+        assistant["avatar"] = self._hydrate_avatar(assistant["avatar"])
         return {
             "version": 1,
+            "identity_version": 2,
             "storage": "local",
             "path": "profile/profile-v1.json",
             "active_id": document["active_id"],
             "active": active,
-            "profiles": document["profiles"],
+            "profiles": profiles,
+            "assistant": assistant,
+            "runtime": {
+                "presence_states": list(_PRESENCE_STATES),
+                "offline": True,
+                "local_only": True,
+            },
             "limits": {
                 "max_profiles": MAX_PROFILES,
                 "max_name_chars": MAX_NAME_CHARS,
                 "max_role_chars": MAX_ROLE_CHARS,
                 "max_bio_chars": MAX_BIO_CHARS,
+                "max_thumb_chars": MAX_THUMB_CHARS,
+                "presence_states": list(_PRESENCE_STATES),
                 "presets": list(_PRESET_ACCENTS),
             },
         }
@@ -321,6 +509,57 @@ class ProfileStore:
             document["active_id"] = profile_id
             self._write(document)
             return self._public(document)
+
+    def update_assistant(self, payload: object) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValueError("assistant update must be an object")
+        with _lock:
+            document = self._read()
+            base = document.get("assistant", _DEFAULT_ASSISTANT)
+            document["assistant"] = _clean_assistant(payload, base)
+            self._write(document)
+            return self._public(document)
+
+    def set_presence(self, payload: object) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValueError("presence update must be an object")
+        profile_id = payload.get("id", payload.get("profile_id"))
+        if not isinstance(profile_id, str) or not profile_id:
+            raise ValueError("profile id is required")
+        with _lock:
+            document = self._read()
+            index = next((position for position, item in enumerate(document["profiles"]) if item["id"] == profile_id), None)
+            if index is None:
+                raise KeyError(profile_id)
+            previous = document["profiles"][index]
+            presence = _clean_presence(payload.get("presence"), previous.get("presence"))
+            document["profiles"][index] = {**previous, "presence": presence, "updated_at": _now()}
+            self._write(document)
+            return self._public(document)
+
+    def avatar_payload(self, profile_id: str | None = None, size: str = "full") -> dict[str, Any]:
+        """Full or thumbnail image for a profile/assistant, read from its local asset file."""
+        with _lock:
+            document = self._read()
+            if profile_id in (None, "", "active"):
+                profile_id = document["active_id"]
+            if profile_id == "assistant":
+                avatar = document.get("assistant", {}).get("avatar", {})
+            else:
+                profile = next((item for item in document["profiles"] if item["id"] == profile_id), None)
+                if profile is None:
+                    raise KeyError(profile_id)
+                avatar = profile.get("avatar", {})
+            filename = avatar.get("thumb_asset") if size == "thumb" else avatar.get("asset")
+            if not filename:
+                # Fall back to the other size so callers always get a usable local image.
+                filename = avatar.get("asset") or avatar.get("thumb_asset")
+            data_url = self._asset_data_url(str(filename or ""))
+            if not data_url:
+                raise KeyError("avatar")
+            extension = str(filename).rsplit(".", 1)[-1].lower()
+            return {"id": str(profile_id), "size": size, "media_type": _ASSET_MEDIA.get(extension, "image/jpeg"),
+                    "data_url": data_url}
 
     def memory_scope(self) -> str | None:
         """The active profile id when that profile keeps memories separate, else None."""

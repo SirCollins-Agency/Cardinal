@@ -71,6 +71,98 @@
     return true;
   }
 
+  // Inline model setup under the composer (2.5): a new install can connect a provider without
+  // covering the conversation or losing the draft. The full sheet stays available under "More".
+  let inlineSetupBusy = false;
+  let inlineSetupPoll = 0;
+
+  function renderInlineSetupProviders() {
+    const select = $("inlineSetupProvider");
+    if (!select) return;
+    if (!select.options.length) {
+      for (const provider of setupProviders) {
+        const option = document.createElement("option");
+        option.value = provider.id;
+        option.textContent = provider.name;
+        select.append(option);
+      }
+      const matching = setupProviders.find((provider) => provider.base_url && settings.base_url && provider.base_url === settings.base_url);
+      select.value = matching?.id || (locale.startsWith("zh") ? "deepseek" : "openai");
+    }
+    $("btnInlineSetupPaste").hidden = typeof bridge?.readClipboardText !== "function";
+    $("btnInlineSetupMore").hidden = typeof bridge?.openSettings !== "function" && typeof openSetup !== "function";
+  }
+
+  function openInlineSetup(reason = "send") {
+    const panel = $("inlineSetup");
+    if (!panel || disposed || typeof bridge?.saveQuickProvider !== "function") return false;
+    closeModelSheet({ instant: true, keepFocus: true });
+    closeAttachMenu();
+    renderInlineSetupProviders();
+    $("inlineSetupLead").textContent = reason === "send"
+      ? t("还没有可用的模型，先连接一个；你写的消息会留在输入框里。")
+      : t("还没有可用的模型。选一个服务商并填入密钥，当前草稿会留在输入框里。");
+    pageStatus($("inlineSetupStatus"), "");
+    panel.hidden = false;
+    panel.dataset.open = "true";
+    elements.modelBar?.setAttribute("aria-expanded", "true");
+    $("inlineSetupKey")?.focus({ preventScroll: true });
+    haptic(8);
+    return true;
+  }
+
+  function closeInlineSetup() {
+    const panel = $("inlineSetup");
+    if (!panel || panel.hidden) return false;
+    clearTimeout(inlineSetupPoll);
+    inlineSetupBusy = false;
+    panel.hidden = true;
+    delete panel.dataset.open;
+    elements.modelBar?.setAttribute("aria-expanded", "false");
+    pageStatus($("inlineSetupStatus"), "");
+    return true;
+  }
+
+  async function saveInlineSetup() {
+    const provider = setupProviders.find((item) => item.id === $("inlineSetupProvider").value);
+    const key = $("inlineSetupKey").value.trim();
+    const status = $("inlineSetupStatus");
+    const button = $("btnInlineSetupSave");
+    if (!provider || inlineSetupBusy) return;
+    if (!key) { pageStatus(status, t("先把 API 密钥粘贴到上面的框里"), true); $("inlineSetupKey").focus(); return; }
+    let started;
+    try {
+      started = JSON.parse(bridge.saveQuickProvider(JSON.stringify({ protocol: provider.protocol, base_url: provider.base_url, model: provider.model, api_key: key })));
+    } catch { started = { ok: false }; }
+    if (!started.ok) { pageStatus(status, localizeError(started.error) || t("无法保存"), true); return; }
+    inlineSetupBusy = true;
+    button.disabled = true;
+    pageStatus(status, t("正在用这个密钥连接 {0}…", provider.name));
+    try {
+      for (let attempt = 0; attempt < 120 && !disposed; attempt++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        let state;
+        try { state = JSON.parse(bridge.getQuickProviderStatus()); } catch { state = { state: "error" }; }
+        if (state.state === "checking") continue;
+        if (state.state !== "saved") {
+          pageStatus(status, localizeError(state.error) || t("无法连接服务商"), true);
+          return;
+        }
+        $("inlineSetupKey").value = "";
+        writeStorage(setupPendingKey, { trust: provider.base_url });
+        pageStatus(status, t("密钥可用，正在切换到 {0}…", provider.name));
+        restartPending = true;
+        notice(t("已设置 {0}，正在重新连接…", provider.name), "info");
+        closeInlineSetup();
+        return;
+      }
+      if (!disposed) pageStatus(status, t("服务商一直没有回应，请稍后再试"), true);
+    } finally {
+      inlineSetupBusy = false;
+      if (!disposed) button.disabled = false;
+    }
+  }
+
   function closeSetup() {
     const layer = $("setupSheet");
     if (!layerOpen(layer)) return false;
@@ -111,7 +203,7 @@
     $("btnSetupMore").hidden = typeof bridge?.openSettings !== "function";
     $("btnSetupPaste").hidden = typeof bridge?.readClipboardText !== "function";
     pageStatus($("setupStatus"), "");
-    if (setupChoice === "local") void loadSetupLocal();
+    if (setupChoice === "local") { refreshLocalPreparationHint(); void loadSetupLocal(); }
   }
 
   async function saveSetupCloud() {
@@ -256,10 +348,21 @@
   // The on-device model reads its long instructions once (minutes on a phone) and keeps what it
   // read: done right after switching, the first message is answered in seconds (mobile_local_prepare).
   async function prepareLocalModel() {
+    // Preparation is a model-panel concern; it must not compete with foreground chat. If the
+    // local-model setup sheet is open its own progress line reflects it; otherwise stay quiet.
+    localPreparation = { active: true, startedAt: Date.now() };
     try {
       await apiJson("/mobile/local-models/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    } catch { return; }
-    notice(t("本机模型正在做第一次准备（只需一次，约几分钟，手机会发热）。准备好之前发的消息会排队。"), "info");
+    } catch { /* a later turn reports what it needs */ }
+    finally {
+      localPreparation = { active: false, startedAt: 0 };
+      if (!disposed && typeof refreshLocalPreparationHint === "function") refreshLocalPreparationHint();
+    }
+  }
+  let localPreparation = { active: false, startedAt: 0 };
+  function refreshLocalPreparationHint() {
+    const hint = $("setupLocalPrepareHint");
+    if (hint) hint.textContent = localPreparation.active ? t("正在准备本机模型（只需一次，约几分钟，手机会发热）。") : "";
   }
 
   // Execution mode page: providers sent to without asking (first-use setup, or "always" on an
@@ -294,6 +397,26 @@
   const localAdvanced = $("localAdvanced");
   localAdvanced?.addEventListener("toggle", () => {
     if (settingsPage === "localModels") elements.settingsActions.hidden = !localAdvanced.open;
+  });
+  $("inlineSetupProvider")?.addEventListener("change", () => pageStatus($("inlineSetupStatus"), ""));
+  $("inlineSetupKey")?.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); void saveInlineSetup(); } });
+  $("btnInlineSetupSave")?.addEventListener("click", () => void saveInlineSetup());
+  $("btnInlineSetupClose")?.addEventListener("click", () => closeInlineSetup());
+  $("btnInlineSetupPaste")?.addEventListener("click", () => {
+    let value = {};
+    try { value = JSON.parse(bridge.readClipboardText()); } catch { value = {}; }
+    if (!value.text?.trim()) { pageStatus($("inlineSetupStatus"), t("剪贴板里没有文字"), true); return; }
+    $("inlineSetupKey").value = value.text.trim();
+    pageStatus($("inlineSetupStatus"), "");
+    $("inlineSetupKey").focus();
+  });
+  $("btnInlineSetupLocal")?.addEventListener("click", () => {
+    closeInlineSetup();
+    if (openSetup("send")) chooseSetup("local");
+  });
+  $("btnInlineSetupMore")?.addEventListener("click", () => {
+    closeInlineSetup();
+    if (!openSetup("send")) openSettingsPage("provider");
   });
   $("setupSheetBackdrop").addEventListener("click", () => closeSetup());
   $("btnSetupClose").addEventListener("click", () => closeSetup());

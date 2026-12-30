@@ -1,0 +1,9 @@
+# Cardinal's Android package. The release key is supplied through environment variables
+# (AGENT_ANDROID_KEYSTORE* for Gradle signing, PLAY_STORE_* for Google Play publishing);
+# no credentials are stored in this repository.
+package_name("com.origin.cardinal")
+
+# Fastlane's Google Play actions accept a service-account JSON key file here. CI writes the
+# PLAY_STORE_SERVICE_ACCOUNT_JSON secret to a temporary mode-0600 file and points this variable
+# at it for the duration of the upload.
+json_key_file(ENV["PLAY_STORE_JSON_KEY_FILE"]) if ENV["PLAY_STORE_JSON_KEY_FILE"] && !ENV["PLAY_STORE_JSON_KEY_FILE"].empty?

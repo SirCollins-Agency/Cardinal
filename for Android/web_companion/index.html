@@ -33,6 +33,10 @@
         <select id="sessionSelector" aria-label="选择会话" tabindex="-1"><option value="">正在加载会话...</option></select>
       </div>
       <div class="header-right">
+        <button id="btnIdentity" class="identity-button" type="button" title="个人资料与状态" aria-label="个人资料与状态" aria-haspopup="dialog" aria-controls="identityViewer" aria-expanded="false">
+          <span id="headerIdentityAvatar" class="user-profile-avatar user-profile-avatar-header" aria-hidden="true"></span>
+          <span id="headerPresenceDot" class="presence-dot" data-presence="auto" aria-hidden="true"></span>
+        </button>
         <!-- Shown while the studio is behind the conversation: the same studio in full (app/33-studio-backdrop.js). -->
         <button id="btnStudioView" class="icon-button" type="button" title="打开工作室" aria-label="打开工作室" hidden><span data-icon="building-2"></span></button>
         <button id="btnNewSession" class="icon-button" type="button" title="新建会话" aria-label="新建会话"><span data-icon="square-pen"></span></button>
@@ -59,6 +63,8 @@
     <!-- Filled by app.js from the user's quick tasks (Appearance → Edit quick tasks). -->
     <div id="quickChipsBar" role="group" aria-label="快捷任务"></div>
     <footer id="inputFooter">
+      <div id="personalSuggestions" class="personal-suggestions" role="group" aria-label="本地建议" hidden></div>
+      <div id="capabilitySuggestions" class="capability-suggestions" role="group" aria-label="能力快捷方式" hidden></div>
       <div id="noticeText" role="status" hidden></div>
       <div id="taskStatusBar" hidden><span id="taskStateLabel"></span><span id="taskProgress" class="task-progress" role="progressbar" aria-label="计划进度" aria-valuemin="0" hidden><span></span></span><button id="btnResumeTask" class="text-action" type="button" hidden><span data-icon="play"></span>恢复任务</button><button id="btnRetryTask" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重试任务</button><button id="btnReconnect" class="text-action" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button></div>
       <div id="editBanner" class="edit-banner" role="status" hidden><span data-icon="pencil"></span><span>正在编辑之前的消息：发送后会替换它和之后的对话（已改动的文件不会撤销）</span><button id="btnCancelEdit" class="text-action" type="button">取消</button></div>
@@ -66,6 +72,21 @@
       <div id="backgroundNotice" class="link-clip background-notice" role="status" hidden><span data-icon="battery-medium"></span><span id="backgroundNoticeText"></span><button id="btnBackgroundFix" class="text-action" type="button">允许后台运行</button><button id="btnBackgroundDismiss" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
       <div id="linkClipNotice" class="link-clip" role="status" hidden><span data-icon="link"></span><span id="linkClipText"></span><button id="btnLinkClipSave" class="text-action" type="button">存入知识库</button><button id="btnLinkClipSkills" class="text-action" type="button" hidden>导入技能包</button><button id="btnLinkClipDismiss" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
       <div id="mentionPopup" class="mention-popup" role="listbox" aria-label="选择" hidden></div>
+      <div id="inlineSetup" class="inline-setup" role="region" aria-label="模型设置" hidden>
+        <div class="inline-setup-head"><strong>先连接一个模型</strong><button id="btnInlineSetupClose" class="icon-button" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button></div>
+        <p id="inlineSetupLead" class="setting-hint">还没有可用的模型。选一个服务商并填入密钥，当前草稿会留在输入框里。</p>
+        <div class="inline-setup-row">
+          <select id="inlineSetupProvider" aria-label="模型服务商"></select>
+          <button id="btnInlineSetupPaste" class="button-secondary" type="button">粘贴密钥</button>
+        </div>
+        <input id="inlineSetupKey" type="password" autocomplete="off" spellcheck="false" placeholder="API 密钥" aria-label="API 密钥">
+        <div class="inline-setup-actions">
+          <button id="btnInlineSetupSave" class="button-primary" type="button">连接并开始</button>
+          <button id="btnInlineSetupLocal" class="button-secondary" type="button">用本机模型</button>
+          <button id="btnInlineSetupMore" class="text-action" type="button">更多设置</button>
+        </div>
+        <p id="inlineSetupStatus" class="page-status" role="status"></p>
+      </div>
       <div class="composer">
         <div id="attachmentList" aria-live="polite"></div>
         <div id="attachmentSuggestions" class="attachment-suggestions" role="group" aria-label="对附件常做的事" hidden></div>
@@ -77,17 +98,18 @@
           <div id="attachMenu" class="attach-menu" role="menu" hidden>
             <button id="btnAttachCamera" class="menu-row" type="button" role="menuitem"><span data-icon="camera"></span><span>拍照</span></button>
             <button id="btnAttachPhotos" class="menu-row" type="button" role="menuitem" hidden><span data-icon="image-plus"></span><span>照片</span></button>
+            <button id="btnAttachScreenshots" class="menu-row" type="button" role="menuitem" hidden><span data-icon="monitor-smartphone"></span><span>截图或照片</span></button>
             <button id="btnAttachFiles" class="menu-row" type="button" role="menuitem"><span data-icon="paperclip"></span><span>选择文件</span></button>
+            <button id="btnAttachClipboard" class="menu-row" type="button" role="menuitem"><span data-icon="clipboard"></span><span>粘贴剪贴板</span></button>
             <button id="btnAttachVoiceNote" class="menu-row" type="button" role="menuitem" hidden><span data-icon="mic"></span><span>录音速记</span></button>
             <button id="btnVoiceConversation" class="menu-row" type="button" role="menuitem"><span data-icon="mic"></span><span>连续语音对话</span></button>
+            <button id="btnAttachShare" class="menu-row" type="button" role="menuitem"><span data-icon="share-2"></span><span>分享当前草稿</span></button>
           </div>
           <div class="composer-chips">
           <button id="modelBar" class="composer-chip" type="button" aria-label="模型与思考" title="模型与思考" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelSheet"><span data-icon="cpu"></span><span id="modelSummary">正在读取模型...</span></button>
           <button id="workspaceBar" class="composer-chip workspace-chip" type="button" aria-label="切换或新建工作区" title="切换或新建工作区" aria-haspopup="dialog" aria-expanded="false" aria-controls="workspaceSheet"><span data-icon="folder"></span><span id="workspaceBarLabel">工作区</span></button>
-          <button id="btnModeChip" class="composer-chip mode-chip" type="button" aria-label="执行权限" title="执行权限"><span data-icon="shield"></span><span id="executionSummary"></span></button>
-          <button id="btnContextReceipt" class="composer-chip context-chip" type="button" aria-label="上下文与执行摘要" title="上下文与执行摘要" aria-haspopup="dialog" aria-controls="contextSheet"><span data-icon="crosshair"></span><span id="contextReceiptLabel">回答 · 上下文未开</span></button>
-          <button id="btnTeamChip" class="composer-chip team-chip" type="button" aria-pressed="false" aria-label="专家团：几位专家分工回答" title="专家团：几位专家分工回答"><span data-icon="users"></span><span class="team-chip-label">专家团</span></button>
-          <button id="btnKnowledgeChip" class="composer-chip knowledge-chip" type="button" aria-label="本对话使用的知识库" title="本对话使用的知识库" hidden><span data-icon="book-open"></span><span id="knowledgeChipLabel"></span><span id="knowledgeChipBadge" hidden></span></button>
+          <button id="btnModeChip" class="composer-chip mode-chip" type="button" aria-label="执行权限" title="执行权限" hidden><span data-icon="shield"></span><span id="executionSummary"></span></button>
+          <button id="btnContextReceipt" class="composer-chip context-chip" type="button" aria-label="上下文与工具" title="上下文与工具" aria-haspopup="dialog" aria-expanded="false" aria-controls="contextSheet"><span data-icon="crosshair"></span><span id="contextReceiptLabel">上下文与工具</span></button>
           </div>
           <span class="composer-spacer"></span>
           <button id="btnVoiceInput" class="icon-button" type="button" title="语音输入" aria-label="语音输入" hidden><span data-icon="mic"></span></button>
@@ -127,6 +149,20 @@
       <button id="btnStudioReset" class="icon-button" type="button" title="重置视角" aria-label="重置视角"><span data-icon="rotate-ccw"></span></button>
       <button id="btnStudioPause" class="icon-button" type="button" title="暂停动画" aria-label="暂停动画" aria-pressed="false"><span data-icon="pause"></span></button>
     </header>
+    <div id="studioPresenceCard" class="studio-presence-card" data-presence="auto">
+      <div class="studio-presence-person">
+        <span id="studioPresenceAvatar" class="user-profile-avatar user-profile-avatar-small" aria-hidden="true"></span>
+        <span class="studio-presence-label"><strong id="studioPresenceName">Cardinal</strong><small id="studioPresenceRole">AI 助手</small></span>
+        <span id="studioPresenceDot" class="presence-dot" data-presence="auto" aria-hidden="true"></span>
+        <small id="studioPresenceState" class="studio-presence-state"></small>
+      </div>
+      <div class="studio-presence-person studio-presence-user">
+        <span id="studioUserAvatar" class="user-profile-avatar user-profile-avatar-small" aria-hidden="true"></span>
+        <span class="studio-presence-label"><strong id="studioUserName">你</strong><small id="studioUserPresenceText"></small></span>
+        <span id="studioUserPresenceDot" class="presence-dot" data-presence="auto" aria-hidden="true"></span>
+        <span id="studioPresenceUserDot" class="presence-dot" hidden data-presence="auto" aria-hidden="true"></span>
+      </div>
+    </div>
     <!-- Where to look (app/34-campus.js): following the agent to its work, the studio, or a place of the campus. -->
     <div id="studioPlaces" class="studio-places" role="radiogroup" aria-label="看哪里">
       <button type="button" role="radio" data-place="follow" aria-checked="true"><span data-icon="crosshair"></span><span id="studioFollowLabel">跟随 AI</span></button>
@@ -196,6 +232,7 @@
         <progress id="setupLocalProgress" max="1" hidden></progress>
         <button id="btnSetupLocalGo" class="button-primary" type="button">下载并使用</button>
         <button id="btnSetupLocalMore" class="text-action" type="button">选择其他本机模型<span data-icon="chevron-right"></span></button>
+        <p id="setupLocalPrepareHint" class="setting-hint" role="status"></p>
       </div>
       <p id="setupStatus" class="setting-hint" role="status"></p>
     </section>
@@ -498,8 +535,17 @@
           </div>
           <input id="wallpaperInput" type="file" accept="image/*" hidden>
           <p class="setting-hint">玻璃要在下方有颜色或内容时才看得出来。自定义壁纸只保存在这台手机上。</p>
-          <label class="toggle-row" for="studioBackdropToggle"><span>工作室当背景<small id="studioBackdropHint"></small></span><input id="studioBackdropToggle" type="checkbox"></label>
-          <label class="toggle-row" for="liveBackdropToggle"><span>动态背景<small id="liveBackdropHint"></small></span><input id="liveBackdropToggle" type="checkbox"></label>
+          <label id="livingBackgroundLabel">动态背景</label>
+          <div id="livingBackgroundChoices" class="living-background-choices" role="radiogroup" aria-labelledby="livingBackgroundLabel">
+            <button type="button" class="scene-option" role="radio" data-scene-option="auto" aria-checked="true"><span>自动</span></button>
+            <button type="button" class="scene-option" role="radio" data-scene-option="static" aria-checked="false"><span>静态</span></button>
+            <button type="button" class="scene-option" role="radio" data-scene-option="live" aria-checked="false"><span>流动</span></button>
+            <button type="button" class="scene-option" role="radio" data-scene-option="studio" aria-checked="false"><span>工作室</span></button>
+          </div>
+          <select id="livingBackgroundSelector" hidden aria-label="动态背景"><option value="auto">自动</option><option value="static">静态</option><option value="live">流动</option><option value="studio">工作室</option></select>
+          <p id="livingBackgroundHint" class="setting-hint"></p>
+          <label class="toggle-row legacy-backdrop-toggle" for="studioBackdropToggle" hidden><span>工作室当背景<small id="studioBackdropHint"></small></span><input id="studioBackdropToggle" type="checkbox"></label>
+          <label class="toggle-row legacy-backdrop-toggle" for="liveBackdropToggle" hidden><span>动态背景<small id="liveBackdropHint"></small></span><input id="liveBackdropToggle" type="checkbox"></label>
         </div>
         <label id="accentLabel">主题色</label>
         <div id="accentPicker" class="accent-picker" role="radiogroup" aria-labelledby="accentLabel">
@@ -916,7 +962,10 @@
       </div>
       <div id="settingsProfile" class="settings-page" hidden>
         <section class="user-profile-head">
-          <div id="userProfileAvatarPreview" class="user-profile-avatar" aria-hidden="true"></div>
+          <div class="user-profile-avatar-wrap">
+            <div id="userProfileAvatarPreview" class="user-profile-avatar" aria-hidden="true"></div>
+            <span id="userProfilePresenceDot" class="presence-dot" data-presence="auto" aria-hidden="true"></span>
+          </div>
           <div class="user-profile-identity">
             <strong id="userProfileActiveName">Personal</strong>
             <small id="userProfileActiveMeta"></small>
@@ -935,6 +984,12 @@
           <input id="userProfileRole" type="text" maxlength="120" autocomplete="off" placeholder="例如：独立开发者、杭州">
           <label for="userProfileBio">简介（可选）</label>
           <textarea id="userProfileBio" rows="3" maxlength="600" placeholder="希望 AI 了解你的几句话；只有开启「在对话中参考资料」才会发给模型"></textarea>
+          <label for="userProfilePresence">在线状态</label>
+          <select id="userProfilePresence" aria-label="在线状态"></select>
+          <label for="userProfilePresenceMessage">状态说明（可选）</label>
+          <input id="userProfilePresenceMessage" type="text" maxlength="80" autocomplete="off" placeholder="例如：正在写代码">
+          <label class="toggle-row" for="avatarDepthToggle"><span>头像景深与视差<small>随手机姿态轻微移动，只在本机处理</small></span><input id="avatarDepthToggle" type="checkbox" checked></label>
+          <label class="toggle-row" for="avatarMotionToggle"><span>头像轻微动态<small>关闭动画时自动保持静止</small></span><input id="avatarMotionToggle" type="checkbox" checked></label>
           <div class="user-profile-avatar-editor">
             <strong>头像</strong>
             <div id="userProfilePresets" class="user-profile-presets" role="radiogroup" aria-label="头像底色"></div>
@@ -970,6 +1025,37 @@
             <button id="btnUserProfileNew" class="button-secondary" type="button"><span data-icon="plus"></span>新建资料</button>
             <button id="btnUserProfileDelete" class="button-secondary danger-button" type="button"><span data-icon="trash-2"></span>删除资料</button>
           </div>
+        </form>
+        <form id="assistantIdentityForm" class="management-form assistant-identity-form">
+          <strong class="form-title">AI 身份</strong>
+          <p class="setting-hint">AI 的称呼、头像和状态单独保存，与你的资料分开。</p>
+          <section class="assistant-identity-head">
+            <div id="assistantAvatarPreview" class="user-profile-avatar" aria-hidden="true"></div>
+            <div class="user-profile-identity">
+              <strong>AI 助手</strong>
+              <small id="assistantPresenceCard"><span id="assistantPresenceDot" class="presence-dot" data-presence="auto" aria-hidden="true"></span></small>
+            </div>
+          </section>
+          <label for="assistantName">AI 名称</label>
+          <input id="assistantName" type="text" maxlength="80" autocomplete="off" required placeholder="Cardinal">
+          <label for="assistantRole">角色或说明（可选）</label>
+          <input id="assistantRole" type="text" maxlength="120" autocomplete="off" placeholder="例如：你的私人助理">
+          <label for="assistantPresence">AI 状态</label>
+          <select id="assistantPresence" aria-label="AI 状态"></select>
+          <div class="user-profile-avatar-editor">
+            <strong>AI 头像</strong>
+            <label for="assistantAvatarPreset">头像底色</label>
+            <select id="assistantAvatarPreset" aria-label="AI 头像底色"></select>
+            <div class="user-profile-avatar-actions">
+              <label class="button-secondary user-profile-upload" for="assistantAvatarInput"><span data-icon="image-plus"></span>导入头像</label>
+              <input id="assistantAvatarInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              <button id="btnAssistantAvatarInitials" class="button-secondary" type="button">用首字母</button>
+            </div>
+          </div>
+          <div class="page-toolbar">
+            <button id="btnAssistantSave" class="button-primary" type="submit"><span data-icon="save"></span>保存 AI 身份</button>
+          </div>
+          <p id="assistantProfileStatus" class="page-status" role="status"></p>
         </form>
       </div>
       <div id="settingsAbout" class="settings-page" hidden>
@@ -1287,10 +1373,54 @@
       </div>
     </aside>
   </div>
+  <div id="sideThreadSheet" class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="sideThreadTitle" hidden>
+    <div class="action-sheet-panel">
+      <strong id="sideThreadTitle">交给后台线程</strong>
+      <p class="setting-hint">它会在另一个会话里运行，不打断当前对话；完成后会通知你。</p>
+      <label for="sideThreadPrompt">要处理什么</label>
+      <textarea id="sideThreadPrompt" rows="3" maxlength="4000" placeholder="例如：调研下个月京都的天气和交通"></textarea>
+      <div class="page-toolbar">
+        <button id="btnStartSideThread" class="button-primary" type="button">开始处理</button>
+        <button id="btnCloseSideThread" class="button-secondary" type="button">取消</button>
+      </div>
+      <p id="sideThreadStatus" class="page-status" role="status"></p>
+    </div>
+  </div>
+  <div id="identityViewer" class="identity-viewer" role="dialog" aria-modal="true" aria-labelledby="identityViewerName" hidden data-state="collapsed">
+    <button id="identityViewerBackdrop" class="identity-viewer-backdrop" type="button" tabindex="-1" aria-label="关闭"></button>
+    <div id="identityViewerPanel" class="identity-viewer-panel" data-state="expanded">
+      <button id="btnIdentityViewerClose" class="icon-button identity-viewer-close" type="button" title="关闭" aria-label="关闭"><span data-icon="x"></span></button>
+      <div id="identityViewerAvatar" class="identity-viewer-avatar user-profile-avatar" tabindex="0" role="button" aria-label="头像：点按放大查看" aria-pressed="false"></div>
+      <div class="identity-viewer-meta">
+        <strong id="identityViewerName"></strong>
+        <span id="identityViewerRole"></span>
+        <span class="presence-line"><span id="identityViewerPresenceDot" class="presence-dot" data-presence="auto" aria-hidden="true"></span><span id="identityViewerPresenceText"></span></span>
+      </div>
+      <div class="identity-viewer-actions">
+        <button id="btnIdentityPresence" class="button-secondary" type="button">切换状态</button>
+        <button id="btnIdentityEdit" class="button-secondary" type="button">编辑资料</button>
+      </div>
+      <p id="identityViewerHint" class="setting-hint"></p>
+    </div>
+  </div>
   <div id="contextSheet" class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="contextSheetTitle" hidden>
     <div class="action-sheet-panel context-panel">
-      <strong id="contextSheetTitle">上下文与执行</strong>
+      <strong id="contextSheetTitle">上下文与工具</strong>
       <dl id="contextReceiptSummary" class="usage-summary"></dl>
+      <section class="context-tools-section">
+        <strong>工具与能力</strong>
+        <div class="context-tools-row">
+          <button id="btnContextOpenModel" class="button-secondary" type="button"><span data-icon="cpu"></span>切换模型</button>
+          <button id="btnContextOpenWorkspace" class="button-secondary" type="button"><span data-icon="folder"></span>切换工作区</button>
+          <button id="btnContextOpenAttach" class="button-secondary" type="button"><span data-icon="paperclip"></span>添加附件</button>
+        </div>
+        <div class="context-tools-row">
+          <button id="btnTeamChip" class="button-secondary team-chip" type="button" aria-pressed="false" aria-label="专家团：几位专家分工回答" title="专家团：几位专家分工回答"><span data-icon="users"></span><span class="team-chip-label">专家团</span></button>
+          <button id="btnKnowledgeChip" class="button-secondary knowledge-chip" type="button" aria-label="本对话使用的知识库" title="本对话使用的知识库" hidden><span data-icon="book-open"></span><span id="knowledgeChipLabel"></span><span id="knowledgeChipBadge" hidden></span></button>
+        </div>
+        <div id="capabilityPalette" class="capability-palette" aria-label="可用能力"></div>
+        <p id="capabilityPaletteStatus" class="setting-hint" role="status"></p>
+      </section>
       <div class="context-mode">
         <strong>执行约束（可选）</strong>
         <p class="setting-hint">默认直接回答并按当前权限执行；需要时再限制为只读或先计划。</p>

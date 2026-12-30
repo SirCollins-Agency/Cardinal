@@ -22,7 +22,7 @@
         task.done = true;
         finishTask(task);
       } else {
-        updateTaskStatus(t("正在停止任务..."));
+        updateTaskStatus("");
         if (!task.watching) void watchTask(task);
       }
     } catch (error) {
@@ -42,7 +42,7 @@
       interruptedTask = null;
       activeTask = makeTask(result.task || snapshot);
       backgroundTasks.set(activeTask.sessionId, activeTask);
-      updateTaskStatus(t("正在恢复任务..."));
+      updateTaskStatus("");
       syncControls();
       await watchTask(activeTask);
     } catch (error) {
@@ -595,7 +595,15 @@
   $("btnSaveTaskLimits").addEventListener("click", saveTaskLimits);
   elements.btnJumpLatest.addEventListener("click", () => scrollToBottom(true));
   elements.btnResumeTask.addEventListener("click", resumeTask);
-  elements.btnRetryTask.addEventListener("click", () => { if (retryTask?.inputText) sendPrompt(retryTask.inputText, retryTask.attachments, retryTask.route); });
+  elements.btnRetryTask.addEventListener("click", () => {
+    if (typeof outboxQueueRetryable === "function") outboxQueueRetryable(currentSessionId);
+    if (typeof flushOutbox === "function" && typeof outboxForSession === "function"
+      && outboxForSession(currentSessionId).some((entry) => entry.state === "queued")) {
+      void flushOutbox(currentSessionId);
+      return;
+    }
+    if (retryTask?.inputText) void sendPrompt(retryTask.inputText, retryTask.attachments, retryTask.route);
+  });
   elements.btnReconnect.addEventListener("click", async () => {
     if (!activeTask) return;
     engineReconnectRequestedAt = 0;
@@ -627,6 +635,35 @@
     $("btnAttachCamera").focus();
   });
   $("btnAttachFiles").addEventListener("click", () => { closeAttachMenu(); chooseImportFiles(); });
+  $("btnAttachClipboard")?.addEventListener("click", () => {
+    closeAttachMenu();
+    if (typeof bridge?.readClipboardText !== "function") { notice(t("这台手机不能读取剪贴板")); return; }
+    let value = {};
+    try { value = JSON.parse(bridge.readClipboardText()); } catch { value = {}; }
+    const text = typeof value.text === "string" ? value.text.trim() : "";
+    if (!text) { notice(t("剪贴板里没有文字"), "info"); return; }
+    const input = elements.promptInput;
+    const next = input.value.trim() ? `${input.value.trim()}\n\n${text}` : text;
+    input.value = next.slice(0, maxSharedTextLength);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+    haptic(10);
+  });
+  $("btnAttachShare")?.addEventListener("click", () => {
+    closeAttachMenu();
+    const draft = elements.promptInput.value.trim();
+    const lastReply = [...elements.timelineList.querySelectorAll(".message-card.assistant")].reverse()
+      .map((card) => card.dataset.messageText || card.querySelector(".message-body")?.innerText?.trim() || "")
+      .find(Boolean) || "";
+    const content = draft || lastReply;
+    if (!content) { notice(t("还没有可分享的内容"), "info"); return; }
+    shareText(draft ? t("Cardinal 草稿") : t("Agent 回复"), content.slice(0, 12000));
+  });
+  $("btnAttachScreenshots")?.addEventListener("click", () => {
+    closeAttachMenu();
+    if (typeof bridge?.pickShareInboxPhotos !== "function") { chooseImportFiles(); return; }
+    pickIntoConversation(() => bridge.pickShareInboxPhotos(), t("无法选择截图或照片"), currentSessionId, false);
+  });
   $("btnAttachPhotos").hidden = typeof bridge?.pickShareInboxPhotos !== "function";
   $("btnAttachPhotos").addEventListener("click", () => {
     closeAttachMenu();
@@ -775,7 +812,7 @@
   window.addEventListener("agent-workspace-storage-changed", refreshWorkspaceAccess);
   elements.btnSettings.addEventListener("click", openMenu);
   // With no model that can answer yet, the chip says so and opens the first-use sheet.
-  elements.modelBar.addEventListener("click", () => { if (!setupNeeded() || !openSetup()) openModelSheet(); });
+  elements.modelBar.addEventListener("click", () => { if (setupNeeded()) { if (!openInlineSetup()) openSetup(); } else openModelSheet(); });
   elements.settingsBackdrop.addEventListener("click", closeMenu);
   elements.settingsCloseButton.addEventListener("click", closeMenu);
   elements.btnSessions.addEventListener("click", openDrawer);
@@ -951,6 +988,7 @@
     const timeline = elements.timelineContainer;
     stickToBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 80;
     elements.btnJumpLatest.hidden = stickToBottom || timeline.scrollHeight <= timeline.clientHeight + 80;
+    if (typeof scheduleSaveTimelineScroll === "function") scheduleSaveTimelineScroll();
   }, { passive: true });
   window.addEventListener("agent-notification-settings-changed", () => { if (!disposed) refreshNotificationSettings(); });
   window.addEventListener("agent-share-inbox-changed", refreshShareInbox);
@@ -960,7 +998,7 @@
   window.addEventListener("beforeunload", (event) => {
     if (fileDirty() && !persistFileDraft()) { event.preventDefault(); event.returnValue = ""; }
   });
-  window.addEventListener("pagehide", () => { flushQuickEffort(); saveDraft(); persistFileDraft(); resetFilePreview(); artifactActions.clear(); disposed = true; });
+  window.addEventListener("pagehide", () => { flushQuickEffort(); saveDraft(); persistFileDraft(); if (typeof saveTimelineScroll === "function") saveTimelineScroll(); resetFilePreview(); artifactActions.clear(); disposed = true; });
   darkSchemeQuery?.addEventListener?.("change", syncSystemBars);
   window.visualViewport?.addEventListener("resize", resizeVisibleViewport);
   window.addEventListener("resize", resizeVisibleViewport);

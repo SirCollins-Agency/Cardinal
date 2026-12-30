@@ -1,0 +1,7 @@
+Cardinal 2.4.0:
+• General is the default neutral assistant mode.
+• Pick or import a model and start immediately.
+• Workspace chip switches or creates workspaces mid-chat.
+• Local-first Profile module with avatars, presence and privacy controls.
+• Risk-based approval previews and undo hints.
+• Optional QVAC local OpenAI-compatible provider adapter.
